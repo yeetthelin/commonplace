@@ -12,3 +12,10 @@ One line per judgment call.
 - Phase 2: The app keeps one import service per context and processes one capture's OCR at a time. The share extension uses deferred OCR, and the app saves the single retry marker with the retry outcome.
 - Phase 2: Use the Photos creation date when provided, then EXIF DateTimeOriginal as a fallback. EXIF timestamps without a UTC offset use the device time zone.
 - Phase 2: Clamp selections to the displayed image, reject regions under 2% on either axis, and round pixel crops outward to include the entire selection. A clip remains usable with empty text if Vision fails.
+- Phase 3: `AppServices` (one per app, bound to `mainContext`) holds the single ImportService, the CaptureService, and a thumbnail cache. If the App Group store or image folder can't be opened, the app shows `StorageErrorView` and never falls back to a private store.
+- Phase 3: Added `CaptureService.deleteCapture` to core. Image files are removed only after the delete is saved. Inbox asks for confirmation before deleting because there is no undo.
+- Phase 3: PhotosPicker imports use `preferredItemEncoding: .current` to keep the original bytes and import one image at a time. `capturedAt` comes from EXIF only, because reading the PHAsset date would require a Photos library permission prompt.
+- Phase 3: The post-save sheet from §7.2 is skipped for in-app imports for now. It depends on collections (Phase 4) and the Clip Editor (Phase 5).
+- Phase 3: Inbox filters `@Query` results in memory (`items.isEmpty`) instead of using a to-many predicate.
+- Phase 3: Under `#if DEBUG`, Inbox cells show a temporary `ocrStatus` badge. Remove it in Phase 9.
+- Phase 3: `make project` overwrites Xcode-edited settings, so the team ID and Xcode 27 upgrade settings now live in `project.yml`. Regeneration still rewrites both `.entitlements` files and the shared scheme; revert those with `git checkout` after running it.
