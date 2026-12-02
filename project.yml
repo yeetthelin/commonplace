@@ -1,0 +1,90 @@
+# Source of truth for Commonplace.xcodeproj. Regenerate with: make project
+# To change bundle IDs / App Group: edit settings below AND AppConfig.appGroupID in CommonplaceCore.
+name: Commonplace
+options:
+  bundleIdPrefix: com.vivianwang
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    DEVELOPMENT_TEAM: ""          # set your Team ID here (or pick it in Xcode → Signing)
+    CODE_SIGN_STYLE: Automatic
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1"
+    CURRENT_PROJECT_VERSION: "1"
+    TARGETED_DEVICE_FAMILY: "1"
+    APP_GROUP_ID: group.com.vivianwang.commonplace
+
+packages:
+  CommonplaceCore:
+    path: CommonplaceCore
+
+targets:
+  Commonplace:
+    type: application
+    platform: iOS
+    sources:
+      - Commonplace
+    dependencies:
+      - package: CommonplaceCore
+      - target: CommonplaceShare
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.vivianwang.commonplace
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+    entitlements:
+      path: Commonplace/Commonplace.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - $(APP_GROUP_ID)
+    info:
+      path: Commonplace/Info.plist
+      properties:
+        CFBundleDisplayName: Commonplace
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        CFBundleURLTypes:
+          - CFBundleURLName: com.vivianwang.commonplace
+            CFBundleURLSchemes:
+              - commonplace
+        NSPhotoLibraryUsageDescription: Commonplace imports screenshots you choose from your photo library.
+
+  CommonplaceShare:
+    type: app-extension
+    platform: iOS
+    sources:
+      - CommonplaceShare
+    dependencies:
+      - package: CommonplaceCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.vivianwang.commonplace.share
+    entitlements:
+      path: CommonplaceShare/CommonplaceShare.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - $(APP_GROUP_ID)
+    info:
+      path: CommonplaceShare/Info.plist
+      properties:
+        CFBundleDisplayName: Commonplace
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareViewController
+          NSExtensionAttributes:
+            NSExtensionActivationRule:
+              NSExtensionActivationSupportsImageWithMaxCount: 1
+
+schemes:
+  Commonplace:
+    build:
+      targets:
+        Commonplace: all
+        CommonplaceShare: all
+    run:
+      config: Debug
