@@ -36,6 +36,10 @@ enum PreviewData {
         for (text, color, collection) in samples {
             try services.importService.importImage(data: screenshot(text: text, color: color), collection: collection)
         }
+        try services.collections.addStandaloneNote(body: "Keep these for reimbursement.", to: filed)
+        if let receipt = OrderingService.orderedItems(in: filed).first {
+            try services.collections.setReason("Work expense", for: receipt)
+        }
     }
 
     private static func screenshot(text: String, color: UIColor) -> Data {

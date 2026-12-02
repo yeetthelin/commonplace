@@ -63,6 +63,12 @@ public struct CollectionService {
         try save()
     }
 
+    public func updateNote(_ note: Note, body: String) throws {
+        try requireModel(note)
+        note.body = body
+        try save()
+    }
+
     public func setReason(_ reason: String?, for item: CollectionItem) throws {
         try requireModel(item)
         item.reason = reason

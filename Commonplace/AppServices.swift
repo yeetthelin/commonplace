@@ -11,6 +11,8 @@ final class AppServices {
     let imageStore: ImageStore
     let importService: ImportService
     let captureService: CaptureService
+    let collections: CollectionService
+    let clipService: ClipService
     let thumbnails: ThumbnailLoader
 
     @ObservationIgnored private let logger = Logger(subsystem: "Commonplace", category: "App")
@@ -22,6 +24,8 @@ final class AppServices {
             context: container.mainContext, imageStore: imageStore, ocrService: ocrService
         )
         self.captureService = CaptureService(context: container.mainContext, imageStore: imageStore)
+        self.collections = CollectionService(context: container.mainContext)
+        self.clipService = ClipService(context: container.mainContext, imageStore: imageStore, ocrService: ocrService)
         self.thumbnails = ThumbnailLoader(imageStore: imageStore)
     }
 

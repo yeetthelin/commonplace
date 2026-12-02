@@ -3,6 +3,7 @@ import SwiftUI
 
 struct InboxGrid: View {
     let captures: [Capture]
+    let onFile: (Capture) -> Void
     let onDelete: (Capture) -> Void
 
     private let columns = [GridItem(.adaptive(minimum: 105), spacing: 2)]
@@ -13,6 +14,9 @@ struct InboxGrid: View {
                 ForEach(captures) { capture in
                     CaptureCell(capture: capture)
                         .contextMenu {
+                            Button("Add to collection…", systemImage: "folder.badge.plus") {
+                                onFile(capture)
+                            }
                             Button("Delete", systemImage: "trash", role: .destructive) {
                                 onDelete(capture)
                             }
