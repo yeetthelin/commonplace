@@ -3,7 +3,7 @@ import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
-public struct ImageStore {
+public struct ImageStore: Sendable {
     public enum StorageError: Error {
         case invalidImage
         case thumbnailEncodingFailed
@@ -91,6 +91,21 @@ public struct ImageStore {
                 continue
             }
         }
+    }
+
+    func capturedAt(from data: Data) -> Date? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let exif = properties[kCGImagePropertyExifDictionary] as? [CFString: Any],
+              let timestamp = exif[kCGImagePropertyExifDateTimeOriginal] as? String else {
+            return nil
+        }
+
+        let offset = exif[kCGImagePropertyExifOffsetTimeOriginal] as? String
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = offset == nil ? "yyyy:MM:dd HH:mm:ss" : "yyyy:MM:dd HH:mm:ssXXXXX"
+        return formatter.date(from: timestamp + (offset ?? ""))
     }
 
     private func fileURL(filename: String) throws -> URL {

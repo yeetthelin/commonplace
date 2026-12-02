@@ -1,0 +1,45 @@
+import Foundation
+import SwiftData
+import XCTest
+@testable import CommonplaceCore
+
+final class ClipServiceTests: XCTestCase {
+    func testVisionRecognizesLinesInGeneratedImage() async throws {
+        let text = try await OCRService().recognizeText(in: TestImages.receipt())
+        XCTAssertEqual(text.components(separatedBy: "\n"), ["COMMONPLACE RECEIPT", "SECOND LINE"])
+    }
+
+    @MainActor
+    func testClipOCRSeesOnlyTheCroppedRegion() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let imageStore = ImageStore(directory: directory)
+        let container = try makeModelContainer(inMemory: true)
+        let context = ModelContext(container)
+        let importer = ImportService(context: context, imageStore: imageStore, ocrMode: .deferred)
+        let capture = try importer.importImage(data: TestImages.encode(TestImages.receipt()))
+        let service = ClipService(context: context, imageStore: imageStore)
+
+        let rect = NormalizedRect(x: -0.25, y: 0, width: 1.25, height: 0.5)
+        let clip = try await service.createClip(from: capture, rect: rect)
+        XCTAssertEqual(clip.ocrText, "COMMONPLACE RECEIPT")
+        XCTAssertEqual(capture.clips.map(\.id), [clip.id])
+        XCTAssertEqual(clip.capture?.id, capture.id)
+
+        let cropped = try service.cropImage(capture: capture, rect: clip.rect)
+        XCTAssertEqual(cropped.width, 800)
+        XCTAssertEqual(cropped.height, 160)
+        let thumbnail = try service.thumbnail(for: clip, maxPixelSize: 200)
+        XCTAssertEqual(thumbnail.width, 200)
+        XCTAssertEqual(thumbnail.height, 40)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: directory.path).count, 2)
+
+        do {
+            _ = try await service.createClip(from: capture, rect: NormalizedRect(x: 0, y: 0, width: 0.019, height: 1))
+            XCTFail("A clipped region below the minimum width should be rejected")
+        } catch {
+            XCTAssertEqual(error as? ClipService.ServiceError, .regionTooSmall)
+        }
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<Clip>()), 1)
+    }
+}

@@ -19,6 +19,7 @@ public final class Capture {
     public var pixelHeight: Int
     public var ocrText: String = ""
     public var ocrStatus: OCRStatus = OCRStatus.pending
+    var ocrRetryAttempted: Bool = false
     public var sourceApp: String?
     public var sourceURL: URL?
     public var wantsClipOnOpen: Bool = false

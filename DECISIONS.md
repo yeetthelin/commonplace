@@ -9,3 +9,6 @@ One line per judgment call.
 - Phase 1: Preserve original image bytes and their EXIF metadata. Use ImageIO to return upright bitmaps and thumbnails, and store upright dimensions on each capture.
 - Phase 1: Deleting a collection keeps its notes and clears their collection link. Only its membership rows are cascade-deleted.
 - Phase 1: Require a source capture when creating a clip and a collection when creating a membership. The stored backlinks are optional because SwiftData can clear them while cascading a delete.
+- Phase 2: The app keeps one import service per context and processes one capture's OCR at a time. The share extension uses deferred OCR, and the app saves the single retry marker with the retry outcome.
+- Phase 2: Use the Photos creation date when provided, then EXIF DateTimeOriginal as a fallback. EXIF timestamps without a UTC offset use the device time zone.
+- Phase 2: Clamp selections to the displayed image, reject regions under 2% on either axis, and round pixel crops outward to include the entire selection. A clip remains usable with empty text if Vision fails.
