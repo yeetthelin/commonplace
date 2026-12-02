@@ -6,3 +6,6 @@ One line per judgment call.
 - Phase 0: Bundle IDs `com.vivianwang.commonplace` (+ `.share`), App Group `group.com.vivianwang.commonplace`. Change in `project.yml` (`APP_GROUP_ID`) and `AppConfig.appGroupID` together.
 - Phase 0: `DEVELOPMENT_TEAM` left blank; set it in `project.yml` or Xcode before device builds.
 - Phase 0: Share extension activation = single image (`NSExtensionActivationSupportsImageWithMaxCount = 1`) per design.md §8.
+- Phase 1: Preserve original image bytes and their EXIF metadata. Use ImageIO to return upright bitmaps and thumbnails, and store upright dimensions on each capture.
+- Phase 1: Deleting a collection keeps its notes and clears their collection link. Only its membership rows are cascade-deleted.
+- Phase 1: Require a source capture when creating a clip and a collection when creating a membership. The stored backlinks are optional because SwiftData can clear them while cascading a delete.
