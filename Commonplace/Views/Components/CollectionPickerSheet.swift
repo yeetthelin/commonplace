@@ -35,6 +35,7 @@ struct CollectionPickerSheet: View {
                     .disabled(trimmedName.isEmpty)
                 }
             }
+            .libraryBackground()
             .navigationTitle("Add to collection")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Cancel") { dismiss() } }

@@ -3,7 +3,10 @@ import SwiftData
 import CommonplaceCore
 
 struct CollectionsView: View {
+    var onInbox: (() -> Void)? = nil
+    var onSearch: (() -> Void)? = nil
     @Query(sort: \CommonplaceCore.Collection.name) private var collections: [CommonplaceCore.Collection]
+    @Query(sort: \Capture.importedAt, order: .reverse) private var captures: [Capture]
     @Environment(AppServices.self) private var services
     @State private var editingName = false
     @State private var name = ""
@@ -13,34 +16,59 @@ struct CollectionsView: View {
 
     var body: some View {
         RoutedStack {
-            List(collections) { collection in
-                NavigationLink(value: Route.collection(collection)) {
-                    HStack {
-                        if let first = OrderingService.orderedItems(in: collection).first {
-                            CollectionThumbnail(item: first)
+            ScrollView {
+                let inbox = captures.filter { $0.items.isEmpty }
+                if let onInbox, !inbox.isEmpty {
+                    Button(action: onInbox) {
+                        HStack(spacing: 12) {
+                            ForEach(Array(inbox.prefix(3))) { capture in
+                                ThumbnailImage(filename: capture.thumbFilename)
+                                    .frame(width: 27, height: 36)
+                                    .clipShape(RoundedRectangle(cornerRadius: 5))
+                                    .accessibilityHidden(true)
+                            }
+                            VStack(alignment: .leading) {
+                                Text("Unorganized").font(.headline)
+                                Text("\(inbox.count) in Inbox").font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right").foregroundStyle(.secondary)
                         }
-                        VStack(alignment: .leading) {
-                            Text(collection.name)
-                            Text("\(collection.items.count) items").font(.caption).foregroundStyle(.secondary)
+                        .padding(12)
+                        .background(LibraryPalette.surface, in: RoundedRectangle(cornerRadius: 16))
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.horizontal, 16)
+                }
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 155), spacing: 16)], spacing: 20) {
+                    ForEach(collections) { collection in
+                        NavigationLink(value: Route.collection(collection)) {
+                            collectionCover(collection)
+                        }
+                        .buttonStyle(.plain)
+                        .contextMenu {
+                            Button("Rename", systemImage: "pencil") {
+                                renaming = collection
+                                name = collection.name
+                                editingName = true
+                            }
+                            Button("Delete", systemImage: "trash", role: .destructive) { deleting = collection }
                         }
                     }
                 }
-                .contextMenu {
-                    Button("Rename", systemImage: "pencil") {
-                        renaming = collection
-                        name = collection.name
-                        editingName = true
-                    }
-                    Button("Delete", systemImage: "trash", role: .destructive) { deleting = collection }
-                }
+                .padding(16)
             }
             .overlay {
-                if collections.isEmpty {
+                if collections.isEmpty && captures.allSatisfy({ !$0.items.isEmpty }) {
                     ContentUnavailableView("No Collections Yet", systemImage: "square.stack")
+                        .allowsHitTesting(false)
                 }
             }
-            .navigationTitle("Collections")
+            .navigationTitle("Commonplace")
             .toolbar {
+                if let onSearch {
+                    Button("Search", systemImage: "magnifyingglass", action: onSearch)
+                }
                 Button("New collection", systemImage: "plus") {
                     renaming = nil
                     name = ""
@@ -72,6 +100,46 @@ struct CollectionsView: View {
             .alert("Couldn't Save Changes", isPresented: $failed) { Button("OK", role: .cancel) {} }
         }
     }
+
+    private func collectionCover(_ collection: CommonplaceCore.Collection) -> some View {
+        let items = Array(OrderingService.orderedItems(in: collection).filter { $0.kind != .note }.prefix(3))
+        return VStack(alignment: .leading, spacing: 6) {
+            ZStack {
+                if items.isEmpty {
+                    RoundedRectangle(cornerRadius: 16)
+                        .strokeBorder(.black.opacity(0.12), style: StrokeStyle(dash: [4]))
+                        .frame(width: 100, height: 108)
+                        .overlay {
+                            Image(systemName: "square.stack").font(.title2).foregroundStyle(.secondary)
+                        }
+                }
+                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                    let position = index == items.count - 1 ? 0.0 : (index == 0 ? -1.0 : 1.0)
+                    Group {
+                        if let capture = item.capture {
+                            ThumbnailImage(filename: capture.thumbFilename)
+                        } else if let clip = item.clip {
+                            ClipThumbnail(clip: clip)
+                        }
+                    }
+                    .frame(width: 90, height: 104)
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .padding(3)
+                    .background(.white, in: RoundedRectangle(cornerRadius: 15))
+                    .overlay { RoundedRectangle(cornerRadius: 15).strokeBorder(.black.opacity(0.12)) }
+                    .rotationEffect(.degrees(position * 12))
+                    .offset(x: position * 23, y: position == 0 ? 6 : -4)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: 138)
+            .accessibilityHidden(true)
+            Text(collection.name).font(.headline)
+            Text("\(collection.items.count) items").font(.subheadline).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
 }
 
 /// Collection Detail (design.md §7.4). Also pushed from Capture Detail's collection chips.
@@ -84,9 +152,112 @@ struct CollectionContents: View {
     @State private var note: Note?
     @State private var draft = ""
     @State private var failed = false
+    @State private var editMode: EditMode = .inactive
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let items = OrderingService.orderedItems(in: collection)
+        withEditors(Group {
+            if editMode.isEditing {
+                editingList(items)
+            } else {
+                board(items)
+            }
+        }
+        .environment(\.editMode, $editMode)
+        .navigationTitle(collection.name)
+        .toolbar {
+            Button(editMode.isEditing ? "Done" : "Edit") {
+                editMode = editMode.isEditing ? .inactive : .active
+            }
+            ExportMapButton(collection: collection)
+            Menu("Add", systemImage: "plus") {
+                Button("Add existing") { adding = true }
+                Button("New note") {
+                    note = nil
+                    draft = ""
+                    writing = true
+                }
+            }
+        }
+        .sheet(isPresented: $adding) { ExistingItemPicker(collection: collection) }
+        )
+    }
+
+    private func board(_ items: [CollectionItem]) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                ForEach(collection.notes) { note in noteTile(note) }
+                if items.isEmpty && collection.notes.isEmpty {
+                    ContentUnavailableView("Empty for now", systemImage: "square.stack",
+                                           description: Text("Add a screenshot, clip, or note."))
+                }
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: typeSize.isAccessibilitySize ? 260 : 150), spacing: 12)], alignment: .leading, spacing: 16) {
+                    ForEach(items) { item in
+                        Group {
+                            if let capture = item.capture {
+                                NavigationLink(value: Route.capture(capture)) {
+                                    mediaTile(title: capture.title ?? "Screenshot", source: nil) {
+                                        ThumbnailImage(filename: capture.thumbFilename)
+                                    }
+                                }
+                            } else if let clip = item.clip {
+                                NavigationLink(value: Route.clip(clip)) {
+                                    mediaTile(title: clip.title ?? "Clip", source: clip.capture?.title ?? "Screenshot") {
+                                        ClipThumbnail(clip: clip)
+                                    }
+                                }
+                            } else if let note = item.note {
+                                noteTile(note)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .contextMenu {
+                            Button("Edit reason") { draft = item.reason ?? ""; reasonItem = item }
+                        }
+                    }
+                }
+            }
+            .padding(16)
+        }
+    }
+
+    private func mediaTile(title: String, source: String?, @ViewBuilder image: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Color.clear.aspectRatio(4 / 5, contentMode: .fit)
+                .overlay { image() }
+                .background(LibraryPalette.surface)
+                .clipShape(RoundedRectangle(cornerRadius: 14))
+                .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(.black.opacity(0.08)) }
+                .accessibilityHidden(true)
+            Text(title).font(.subheadline.weight(.medium)).lineLimit(2)
+            if let source {
+                Label("From \(source)", systemImage: "crop").font(.caption).foregroundStyle(.secondary).lineLimit(2)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func noteTile(_ existing: Note) -> some View {
+        Button {
+            note = existing
+            draft = existing.body
+            writing = true
+        } label: {
+            VStack(alignment: .leading, spacing: 9) {
+                Label("Note", systemImage: "note.text").font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                Text(existing.body).font(.body).lineLimit(6)
+                    .multilineTextAlignment(.leading)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, minHeight: 128, alignment: .topLeading)
+            .background(LibraryPalette.surface, in: RoundedRectangle(cornerRadius: 14))
+            .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(.black.opacity(0.08)) }
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func editingList(_ items: [CollectionItem]) -> some View {
         List {
             ForEach(collection.notes) { note in Text(note.body) }
             ForEach(items) { item in
@@ -123,23 +294,13 @@ struct CollectionContents: View {
                 }
             }
         }
-        .navigationTitle(collection.name)
-        .toolbar {
-            EditButton()
-            ExportMapButton(collection: collection)
-            Menu("Add", systemImage: "plus") {
-                Button("Add existing") { adding = true }
-                Button("New note") {
-                    note = nil
-                    draft = ""
-                    writing = true
-                }
-            }
-        }
-        .sheet(isPresented: $adding) { ExistingItemPicker(collection: collection) }
-        .sheet(isPresented: $writing) {
+    }
+
+    private func withEditors<Content: View>(_ content: Content) -> some View {
+        content.sheet(isPresented: $writing) {
             NavigationStack {
                 TextEditor(text: $draft).padding()
+                    .libraryBackground()
                     .navigationTitle(note == nil ? "New note" : "Edit note")
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
@@ -240,6 +401,7 @@ private struct ExistingItemPicker: View {
                     }
                 }
             }
+            .libraryBackground()
             .navigationTitle("Add existing")
             .toolbar { Button("Done") { dismiss() } }
             .alert("Couldn't Add Item", isPresented: $failed) { Button("OK", role: .cancel) {} }

@@ -10,26 +10,25 @@ enum SharedItemLoader {
 
         var errorDescription: String? {
             switch self {
-            case .noImage: return "Nothing to save. Share a single image."
+            case .noImage: return "Share an image or a webpage."
             case .unreadableImage: return "Couldn't read the shared image."
             }
         }
     }
 
     struct Payload {
-        let imageData: Data
+        let imageData: Data?
         let sourceURL: URL?
     }
 
     static func load(from items: [NSExtensionItem]) async throws -> Payload {
         let providers = items.flatMap { $0.attachments ?? [] }
-        guard let imageProvider = providers.first(where: { $0.hasItemConformingToTypeIdentifier(UTType.image.identifier) })
-        else {
-            throw LoadError.noImage
+        let url = await webURL(from: providers)
+        if let imageProvider = providers.first(where: { $0.hasItemConformingToTypeIdentifier(UTType.image.identifier) }) {
+            return Payload(imageData: try await imageData(from: imageProvider), sourceURL: url)
         }
-        let data = try await imageData(from: imageProvider)
-        let urlProviders = providers.filter { $0 !== imageProvider }
-        return Payload(imageData: data, sourceURL: await webURL(from: urlProviders))
+        guard let url else { throw LoadError.noImage }
+        return Payload(imageData: nil, sourceURL: url)
     }
 
     /// Prefers the original encoded bytes so nothing is decoded here. Falls back to `UIImage` → PNG
@@ -57,7 +56,8 @@ enum SharedItemLoader {
     /// Best effort: the first non-file URL among the other attachments. Failures are ignored.
     private static func webURL(from providers: [NSItemProvider]) async -> URL? {
         for provider in providers where provider.hasItemConformingToTypeIdentifier(UTType.url.identifier) {
-            if let url = try? await loadItem(provider, typeID: UTType.url.identifier) as? URL, !url.isFileURL {
+            if let url = try? await loadItem(provider, typeID: UTType.url.identifier) as? URL,
+               let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme), url.host != nil {
                 return url
             }
         }

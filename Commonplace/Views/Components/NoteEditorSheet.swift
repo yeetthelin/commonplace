@@ -19,6 +19,7 @@ struct NoteEditorSheet: View {
             TextEditor(text: $draft)
                 .focused($focused)
                 .padding()
+                .libraryBackground()
                 .navigationTitle(title)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {

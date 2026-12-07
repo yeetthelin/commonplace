@@ -13,6 +13,7 @@ struct InboxView: View {
     @State private var failedImportCount = 0
     @State private var pendingDeletion: Capture?
     @State private var filing: Capture?
+    @State private var reviewing: Capture?
     @State private var errorMessage: String?
 
     /// Inbox is a query, not a stored flag: captures with zero memberships.
@@ -40,6 +41,9 @@ struct InboxView: View {
                     }
                 }
             }
+        }
+        .sheet(item: $reviewing, onDismiss: { reviewing = nil }) { capture in
+            ImportReview(capture: capture)
         }
         .sheet(item: $filing) { capture in
             CollectionPickerSheet(
@@ -98,18 +102,21 @@ struct InboxView: View {
         isImporting = true
         defer { isImporting = false }
         var failures = 0
+        var imported: [Capture] = []
         for item in items {
             do {
                 guard let data = try await item.loadTransferable(type: Data.self) else {
                     failures += 1
                     continue
                 }
-                try services.importService.importImage(data: data)
+                imported.append(try services.importService.importImage(data: data))
             } catch {
                 failures += 1
             }
         }
-        if failures > 0 {
+        if failures == 0, imported.count == 1 {
+            reviewing = imported.first
+        } else if failures > 0 {
             errorMessage = failures == 1
                 ? "One image couldn't be imported."
                 : "\(failures) images couldn't be imported."
@@ -127,6 +134,77 @@ struct InboxView: View {
     private func file(_ capture: Capture, in collection: CommonplaceCore.Collection) {
         do { try services.collections.addItem(.capture(capture), to: collection) }
         catch { errorMessage = "The screenshot couldn't be added." }
+    }
+}
+
+private struct ImportReview: View {
+    let capture: Capture
+    @Query(sort: \CommonplaceCore.Collection.name) private var collections: [CommonplaceCore.Collection]
+    @Environment(AppServices.self) private var services
+    @Environment(\.dismiss) private var dismiss
+    @State private var selected: CommonplaceCore.Collection?
+    @State private var title = ""
+    @State private var note = ""
+    @State private var failed = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    ThumbnailImage(filename: capture.thumbFilename)
+                        .frame(height: 180)
+                        .clipShape(RoundedRectangle(cornerRadius: 14))
+                        .accessibilityLabel("Imported screenshot")
+                    switch capture.ocrStatus {
+                    case .pending: ProgressView("Reading screenshot")
+                    case .done: Label("Saved to Inbox", systemImage: "checkmark")
+                    case .failed: Label("Couldn’t read the text", systemImage: "text.viewfinder")
+                    }
+                }
+                Section("Optional details") {
+                    TextField("Title", text: $title)
+                    TextField("Why did you save it?", text: $note, axis: .vertical)
+                    Picker("Collection", selection: $selected) {
+                        Text("Inbox").tag(nil as CommonplaceCore.Collection?)
+                        ForEach(collections) { collection in
+                            Text(collection.name).tag(Optional(collection))
+                        }
+                    }
+                }
+            }
+            .libraryBackground()
+            .navigationTitle("Review screenshot")
+            .navigationBarTitleDisplayMode(.inline)
+            .safeAreaInset(edge: .bottom) {
+                Button(selected == nil ? "Keep in Inbox" : "Add to collection", action: save)
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .padding(12)
+                    .frame(maxWidth: .infinity)
+                    .background(LibraryPalette.paper)
+            }
+            .alert("Couldn’t Save Changes", isPresented: $failed) { Button("OK", role: .cancel) {} }
+        }
+    }
+
+    private func save() {
+        do {
+            let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
+            let body = note.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !name.isEmpty, capture.title != name {
+                try services.captureService.setTitle(name, for: capture)
+            }
+            if !body.isEmpty {
+                try services.notes.addNote(body: body, to: .capture(capture))
+                note = ""
+            }
+            if let selected, !capture.items.contains(where: { $0.collection?.id == selected.id }) {
+                try services.collections.addItem(.capture(capture), to: selected)
+            }
+            dismiss()
+        } catch {
+            failed = true
+        }
     }
 }
 

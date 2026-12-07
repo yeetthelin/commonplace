@@ -4,6 +4,8 @@ import SwiftUI
 /// The capture's clips as a horizontal strip, oldest first. Tap one to open Clip Detail.
 struct ClipsStripSection: View {
     let clips: [Clip]
+    let selectedClipID: UUID?
+    let onSelect: (Clip) -> Void
     let onOpen: (Clip) -> Void
     let onLift: () -> Void
 
@@ -15,11 +17,16 @@ struct ClipsStripSection: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 10) {
                         ForEach(clips.sorted { $0.createdAt < $1.createdAt }) { clip in
-                            Button { onOpen(clip) } label: {
+                            Button { onSelect(clip) } label: {
                                 ClipThumbnail(clip: clip)
                                     .frame(width: 88, height: 88)
                                     .background(.fill.tertiary, in: RoundedRectangle(cornerRadius: 8))
                                     .clipShape(RoundedRectangle(cornerRadius: 8))
+                                    .overlay {
+                                        if selectedClipID == clip.id {
+                                            RoundedRectangle(cornerRadius: 8).strokeBorder(Color.accentColor, lineWidth: 3)
+                                        }
+                                    }
                             }
                             .accessibilityLabel(clip.title ?? "Clip")
                         }
@@ -32,6 +39,9 @@ struct ClipsStripSection: View {
                     }
                     .buttonStyle(.borderless)
                     .padding(.vertical, 4)
+                }
+                if let selected = clips.first(where: { $0.id == selectedClipID }) {
+                    Button("Open selected clip", systemImage: "arrow.up.right") { onOpen(selected) }
                 }
             }
         }

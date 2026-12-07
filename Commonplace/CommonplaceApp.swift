@@ -7,6 +7,12 @@ struct CommonplaceApp: App {
     private let setup: Result<AppServices, Error>
 
     init() {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("--demo-library") {
+            setup = .success(PreviewData.makeServices(seeded: true))
+            return
+        }
+        #endif
         setup = Result { try AppServices.live() }
     }
 
@@ -15,6 +21,8 @@ struct CommonplaceApp: App {
             switch setup {
             case .success(let services):
                 RootTabView()
+                    .preferredColorScheme(.light)
+                    .tint(Color(red: 0.23, green: 0.31, blue: 0.54))
                     .environment(services)
                     .modelContainer(services.container)
                     .task { await services.reconcilePendingOCR() }

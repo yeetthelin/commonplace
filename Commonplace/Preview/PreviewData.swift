@@ -26,8 +26,13 @@ enum PreviewData {
     private static func seed(_ services: AppServices) throws {
         let context = services.container.mainContext
         let filed = try CollectionService(context: context).createCollection(name: "Receipts 2026")
+        let references = try services.collections.createCollection(name: "Desk references")
         let samples: [(String, UIColor, Collection?)] = [
             ("Corner Café\nOat latte  $5.25\nTOTAL  $5.25", .systemBrown, filed),
+            ("Bookshop\nNotebook  $12.00", .systemOrange, filed),
+            ("Market\nFruit  $8.20", .systemGreen, filed),
+            ("Oak desk\nCompact · 105 cm", .systemTeal, references),
+            ("Walnut desk\nStandard · 120 cm", .systemBrown, references),
             ("Walnut desk chair\n$340 · Pickup only", .systemTeal, nil),
             ("The Memex Revisited\nAs we may think…", .systemIndigo, nil),
             ("Flight AA 1234\nGate B12 · 7:45 PM", .systemOrange, nil),

@@ -1,4 +1,5 @@
 import SwiftUI
+import WebKit
 
 /// The post-save sheet from design.md §7.2. The screenshot is already saved; Done only adds the extras.
 struct ShareView: View {
@@ -38,6 +39,8 @@ struct ShareView: View {
         switch model.phase {
         case .saving:
             ProgressView("Saving…").frame(maxWidth: .infinity, minHeight: 200)
+        case .preview(let url):
+            SharedPagePreview(url: url, onSave: { model.savePage($0, sourceURL: url) })
         case .saved(let thumbnail):
             savedHeader(thumbnail)
             VStack(alignment: .leading, spacing: 8) {
@@ -81,6 +84,9 @@ struct ShareView: View {
                     .font(.title3.weight(.semibold))
                     .foregroundStyle(.green)
                 Text("It's in your Inbox.").foregroundStyle(.secondary)
+                if let url = model.savedPageURL {
+                    Label(url.host ?? "Page link saved", systemImage: "link").font(.footnote)
+                }
             }
             Spacer(minLength: 0)
         }
@@ -114,7 +120,7 @@ struct ShareView: View {
                 .buttonStyle(.bordered)
             }
             Button(action: onDone) {
-                Text(model.finishError == nil ? "Done" : "Close").frame(maxWidth: .infinity)
+                Text(model.isSaved && model.finishError == nil ? "Done" : "Close").frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
             .disabled(!isDoneEnabled)
@@ -128,6 +134,95 @@ struct ShareView: View {
     private var isDoneEnabled: Bool {
         if case .saving = model.phase { return false }
         return true
+    }
+}
+
+private struct SharedPagePreview: View {
+    let url: URL
+    let onSave: (Data) -> Void
+    @State private var webView = WKWebView(frame: .zero, configuration: {
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        return configuration
+    }())
+    @State private var loaded = false
+    @State private var saving = false
+    @State private var error: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label(url.host ?? "Webpage", systemImage: "link").font(.headline)
+            Text("Scroll to the part you want to keep. The shared page link is saved with this preview.")
+                .font(.footnote).foregroundStyle(.secondary)
+            PreviewWebView(webView: webView, url: url, onLoading: {
+                loaded = false
+                error = nil
+            }, onFinish: { loaded = true }, onFailure: {
+                loaded = false
+                error = "This page couldn’t be loaded."
+            })
+            .frame(height: 320)
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+            if let error {
+                Text(error).font(.footnote)
+                Button("Reload") { webView.load(URLRequest(url: url)) }
+            } else if !loaded {
+                ProgressView("Loading page…")
+            }
+            Button("Save page preview", systemImage: "square.and.arrow.down") {
+                saving = true
+                Task { @MainActor in
+                    defer { saving = false }
+                    do {
+                        let configuration = WKSnapshotConfiguration()
+                        configuration.snapshotWidth = 720
+                        let image = try await webView.takeSnapshot(configuration: configuration)
+                        guard let data = image.pngData() else {
+                            error = "The preview couldn’t be saved."
+                            return
+                        }
+                        onSave(data)
+                    } catch {
+                        self.error = "The preview couldn’t be saved. Try again."
+                    }
+                }
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(!loaded || saving)
+        }
+    }
+}
+
+private struct PreviewWebView: UIViewRepresentable {
+    let webView: WKWebView
+    let url: URL
+    let onLoading: () -> Void
+    let onFinish: () -> Void
+    let onFailure: () -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(view: self) }
+
+    func makeUIView(context: Context) -> WKWebView {
+        webView.navigationDelegate = context.coordinator
+        webView.load(URLRequest(url: url))
+        return webView
+    }
+
+    func updateUIView(_ uiView: WKWebView, context: Context) {
+        context.coordinator.view = self
+    }
+
+    final class Coordinator: NSObject, WKNavigationDelegate {
+        var view: PreviewWebView
+        init(view: PreviewWebView) { self.view = view }
+        func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) { view.onLoading() }
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { view.onFinish() }
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { view.onFailure() }
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { view.onFailure() }
+        func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+            let scheme = action.request.url?.scheme?.lowercased()
+            decisionHandler(action.navigationType != .linkActivated && (scheme == "https" || scheme == "http") ? .allow : .cancel)
+        }
     }
 }
 

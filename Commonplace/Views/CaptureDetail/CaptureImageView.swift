@@ -81,13 +81,13 @@ private struct SourceMapOverlay: View {
                     Button { onOpenClip(clip) } label: {
                         let box = RoundedRectangle(cornerRadius: 6)
                         box
-                            .fill(isHighlighted ? Color.yellow.opacity(0.3) : Color.accentColor.opacity(0.18))
+                            .fill(isHighlighted ? Color.yellow.opacity(0.22) : Color.accentColor.opacity(0.05))
                             .overlay {
                                 if isHighlighted {
                                     box.strokeBorder(.black.opacity(0.85), lineWidth: 4)
                                 }
                                 box.inset(by: isHighlighted ? 1 : 0)
-                                    .strokeBorder(isHighlighted ? Color.yellow : Color.accentColor, lineWidth: 2)
+                                    .strokeBorder(isHighlighted ? Color.yellow : Color.accentColor.opacity(0.65), lineWidth: isHighlighted ? 3 : 1)
                             }
                             .frame(width: frame.width, height: frame.height)
                             .contentShape(.interaction, box)

@@ -8,7 +8,7 @@ struct RootTabView: View {
     }
 
     @Environment(AppServices.self) private var services
-    @State private var tab = Tab.inbox
+    @State private var tab = Tab.collections
     @State private var deepLinks = DeepLinkRouter()
     private let logger = Logger(subsystem: "Commonplace", category: "DeepLink")
 
@@ -17,8 +17,8 @@ struct RootTabView: View {
             InboxView()
                 .tabItem { Label("Inbox", systemImage: "tray") }
                 .tag(Tab.inbox)
-            CollectionsView()
-                .tabItem { Label("Collections", systemImage: "square.stack") }
+            CollectionsView(onInbox: { tab = .inbox }, onSearch: { tab = .search })
+                .tabItem { Label("Library", systemImage: "square.stack") }
                 .tag(Tab.collections)
             SearchView()
                 .tabItem { Label("Search", systemImage: "magnifyingglass") }

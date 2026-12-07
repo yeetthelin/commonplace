@@ -11,6 +11,7 @@ import SwiftData
 final class ShareModel {
     enum Phase {
         case saving
+        case preview(URL)
         case saved(thumbnail: CGImage?)
         case failed(message: String)
     }
@@ -29,6 +30,7 @@ final class ShareModel {
     var isNoteVisible = false
     /// Set when Done couldn't save the extras; the capture itself is already saved.
     var finishError: String?
+    var savedPageURL: URL?
 
     @ObservationIgnored private var container: ModelContainer?
     @ObservationIgnored private var captureID: UUID?
@@ -44,10 +46,29 @@ final class ShareModel {
     func save(_ items: [NSExtensionItem]) async {
         do {
             let payload = try await SharedItemLoader.load(from: items)
+            if let image = payload.imageData {
+                persist(image, sourceURL: payload.sourceURL)
+            } else if let url = payload.sourceURL {
+                phase = .preview(url)
+            }
+        } catch {
+            phase = .failed(message: error.localizedDescription)
+        }
+    }
+
+    func savePage(_ image: Data, sourceURL: URL) {
+        guard case .preview = phase else { return }
+        phase = .saving
+        persist(image, sourceURL: sourceURL)
+        if isSaved { savedPageURL = sourceURL }
+    }
+
+    private func persist(_ image: Data, sourceURL: URL?) {
+        do {
             let container = try makeModelContainer()
             let imageStore = try ImageStore()
             let importer = ImportService(context: ModelContext(container), imageStore: imageStore, ocrMode: .deferred)
-            let capture = try importer.importImage(data: payload.imageData, sourceURL: payload.sourceURL)
+            let capture = try importer.importImage(data: image, sourceURL: sourceURL)
             self.container = container
             self.captureID = capture.id
             loadCollections()

@@ -1,6 +1,18 @@
 import CommonplaceCore
 import SwiftUI
 
+enum LibraryPalette {
+    static let paper = Color.white
+    static let surface = Color.white
+}
+
+extension View {
+    func libraryBackground() -> some View {
+        scrollContentBackground(.hidden)
+            .background(LibraryPalette.paper.ignoresSafeArea())
+    }
+}
+
 /// Every pushable screen. Each tab drives its stack with a typed path of these, so
 /// pushes from links and from callbacks (chips, clip strip) land in one ordered stack.
 enum Route: Hashable {
@@ -52,11 +64,12 @@ struct RoutedStack<Root: View>: View {
     var body: some View {
         NavigationStack(path: $navigator.path) {
             root()
+                .libraryBackground()
                 .navigationDestination(for: Route.self) { route in
                     switch route {
-                    case .capture(let capture): CaptureDetailView(capture: capture)
-                    case .clip(let clip): ClipDetailView(clip: clip)
-                    case .collection(let collection): CollectionContents(collection: collection)
+                    case .capture(let capture): CaptureDetailView(capture: capture).libraryBackground()
+                    case .clip(let clip): ClipDetailView(clip: clip).libraryBackground()
+                    case .collection(let collection): CollectionContents(collection: collection).libraryBackground()
                     }
                 }
         }

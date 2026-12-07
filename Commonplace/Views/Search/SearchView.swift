@@ -11,6 +11,7 @@ struct SearchView: View {
     @State private var revision = 0
     @State private var editingNote: Note?
     @State private var noteSaveFailed = false
+    @Query(sort: \CommonplaceCore.Collection.name) private var collections: [CommonplaceCore.Collection]
 
     private struct Request: Equatable {
         let query: String
@@ -42,17 +43,31 @@ struct SearchView: View {
     @ViewBuilder
     private func searchContents(for query: String) -> some View {
         if query.isEmpty {
-            ContentUnavailableView(
-                "Search Your Library",
-                systemImage: "magnifyingglass",
-                description: Text("Find text in screenshots, clips, notes, and collections.")
-            )
+            if collections.isEmpty {
+                ContentUnavailableView(
+                    "Search Your Library",
+                    systemImage: "magnifyingglass",
+                    description: Text("Try a word that appears in a screenshot.")
+                )
+            } else {
+                List {
+                    Section("Browse collections") {
+                        ForEach(collections) { collection in
+                            NavigationLink(value: Route.collection(collection)) {
+                                Label(collection.name, systemImage: "square.stack")
+                            }
+                        }
+                    }
+                }
+                .listStyle(.plain)
+            }
         } else if searchedQuery != query || outcome == nil {
             ProgressView("Searching")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if case let .success(results) = outcome {
             if results.isEmpty {
-                ContentUnavailableView.search(text: query)
+                ContentUnavailableView("No matches", systemImage: "magnifyingglass",
+                                       description: Text("Try another word from the screenshot."))
             } else {
                 resultList(results, query: query)
             }
@@ -71,7 +86,7 @@ struct SearchView: View {
             outcome = nil
             return
         }
-        do { try await Task.sleep(for: .milliseconds(200)) }
+        do { try await Task.sleep(for: .milliseconds(180)) }
         catch { return }
         guard !Task.isCancelled else { return }
 
@@ -83,7 +98,7 @@ struct SearchView: View {
     private func resultList(_ results: SearchResults, query: String) -> some View {
         List {
             if !results.captures.isEmpty {
-                Section("Captures") {
+                Section("Screenshots") {
                     ForEach(results.captures) { capture in
                         NavigationLink(value: Route.capture(capture)) {
                             HStack(spacing: 12) {
@@ -111,7 +126,9 @@ struct SearchView: View {
                                     .clipShape(RoundedRectangle(cornerRadius: 6))
                                     .accessibilityHidden(true)
                                 resultText(
-                                    title: clip.title, fallback: "Clip", query: query,
+                                    title: clip.title,
+                                    fallback: "Clip", query: query,
+                                    context: "From \(clip.capture?.title ?? "screenshot")",
                                     snippet: SearchService.snippet(for: clip, matching: query)
                                 )
                             }
@@ -154,11 +171,14 @@ struct SearchView: View {
         .scrollDismissesKeyboard(.interactively)
     }
 
-    private func resultText(title: String?, fallback: String, query: String, snippet: SearchSnippet?) -> some View {
+    private func resultText(title: String?, fallback: String, query: String, context: String? = nil, snippet: SearchSnippet?) -> some View {
         let titleMatch = title.flatMap { SearchService.snippet(in: $0, matching: query) }
         return VStack(alignment: .leading, spacing: 4) {
             highlighted(titleMatch, fallback: title ?? fallback)
                 .lineLimit(2)
+            if let context {
+                Text(context).font(.caption).foregroundStyle(.secondary)
+            }
             if titleMatch == nil, let snippet {
                 highlighted(snippet, fallback: "")
                     .font(.subheadline)

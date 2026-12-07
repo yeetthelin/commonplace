@@ -28,21 +28,19 @@ struct ClipEditorView: View {
                 let bounds = CGRect(origin: .zero, size: proxy.size)
                 let imageFrame = ClipGeometry.aspectFitFrame(imageSize: imageSize, in: bounds)
                 ZStack(alignment: .topLeading) {
-                    Color.black
+                    LibraryPalette.paper
                     if let image {
                         Image(decorative: image, scale: 1)
                             .resizable()
                             .frame(width: imageFrame.width, height: imageFrame.height)
                             .offset(x: imageFrame.minX, y: imageFrame.minY)
                     } else {
-                        ProgressView().tint(.white)
+                        ProgressView()
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
-                    SelectionOverlay(
-                        selection: $selection,
-                        bounds: bounds,
-                        imageFrame: imageFrame
-                    )
+                    if image != nil {
+                        SelectionOverlay(selection: $selection, bounds: bounds, imageFrame: imageFrame)
+                    }
                 }
             }
             .ignoresSafeArea(edges: .bottom)

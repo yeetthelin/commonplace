@@ -6,6 +6,7 @@ import SwiftUI
 struct CaptureDetailView: View {
     let capture: Capture
     @Environment(AppServices.self) private var services
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var titleDraft = ""
     @FocusState private var titleFocused: Bool
     @State private var previousOpen: Date?
@@ -15,7 +16,10 @@ struct CaptureDetailView: View {
     @State private var showsSourceMap = true
     @State private var lifting = false
     @State private var savedClip: Clip?
+    @State private var selectedClipID: UUID?
     @State private var notingClip: Clip?
+    @State private var filingClip: Clip?
+    @State private var filedCollectionName: String?
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -23,6 +27,7 @@ struct CaptureDetailView: View {
                 .onChange(of: navigator?.highlightedClipID, initial: true) { _, clipID in
                     guard let clipID, capture.clips.contains(where: { $0.id == clipID }) else { return }
                     showsSourceMap = true
+                    selectedClipID = clipID
                     proxy.scrollTo(capture.id, anchor: .top)
                 }
         }
@@ -34,17 +39,34 @@ struct CaptureDetailView: View {
                 CaptureImageView(
                     capture: capture,
                     showsSourceMap: showsSourceMap,
-                    highlightedClipID: navigator?.highlightedClipID,
-                    onOpenClip: { navigator?.open(.clip($0)) }
+                    highlightedClipID: selectedClipID,
+                    onOpenClip: { selectedClipID = $0.id }
                 )
                 .id(capture.id)
                 .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
 
+                if let url = capture.sourceURL, let scheme = url.scheme?.lowercased(),
+                   ["http", "https"].contains(scheme), let host = url.host {
+                    Link(destination: url) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Label("Open original page", systemImage: "arrow.up.right")
+                            Text(host).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+
                 if !capture.clips.isEmpty {
                     Toggle("Source Map", isOn: $showsSourceMap)
                 }
             }
+            ClipsStripSection(
+                clips: capture.clips,
+                selectedClipID: selectedClipID,
+                onSelect: { selectedClipID = $0.id; showsSourceMap = true },
+                onOpen: { navigator?.open(.clip($0)) },
+                onLift: { lifting = true }
+            )
             Section("Title") {
                 TextField("Add a title", text: $titleDraft)
                     .focused($titleFocused)
@@ -59,33 +81,54 @@ struct CaptureDetailView: View {
                 onOpen: { navigator?.open(.collection($0)) },
                 onError: { errorMessage = $0 }
             )
-            ClipsStripSection(
-                clips: capture.clips,
-                onOpen: { navigator?.open(.clip($0)) },
-                onLift: { lifting = true }
-            )
             RecognizedTextSection(text: capture.ocrText, status: capture.ocrStatus)
             CaptureMetadataSection(capture: capture, previousOpen: previousOpen)
         }
         .navigationTitle(capture.title ?? "Screenshot")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Button("Lift a detail", systemImage: "crop") { lifting = true }
+        .fullScreenCover(isPresented: $lifting) {
+            ClipEditorView(capture: capture) {
+                selectedClipID = $0.id
+                showsSourceMap = true
+                savedClip = $0
+                filedCollectionName = nil
             }
         }
-        .fullScreenCover(isPresented: $lifting) {
-            ClipEditorView(capture: capture) { savedClip = $0 }
+        .safeAreaInset(edge: .bottom) {
+            if let clip = savedClip {
+                VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 12) {
+                    filingPreview(clip)
+                    VStack(alignment: .leading) {
+                        Text("Clip saved").font(.headline)
+                        Text(filedCollectionName.map { "Added to \($0)" } ?? "Saved with \(capture.title ?? "the original screenshot")")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button("Done") { savedClip = nil }
+                }
+                ViewThatFits {
+                    HStack { clipSaveActions(clip) }
+                    VStack(alignment: .leading) { clipSaveActions(clip) }
+                }
+                }
+                .padding(16)
+                .background(LibraryPalette.paper)
+            }
         }
-        .alert(
-            "Clip saved",
-            isPresented: Binding(get: { savedClip != nil }, set: { if !$0 { savedClip = nil } }),
-            presenting: savedClip
-        ) { clip in
-            Button("Add note") { notingClip = clip }
-            Button("Done", role: .cancel) {}
-        } message: { _ in
-            Text("Add a note about why this detail matters?")
+        .sheet(item: $filingClip) { clip in
+            CollectionPickerSheet(
+                excluding: Set(clip.items.compactMap { $0.collection?.id }),
+                onPick: { collection in
+                    do {
+                        try services.collections.addItem(.clip(clip), to: collection)
+                        filedCollectionName = collection.name
+                    } catch {
+                        errorMessage = "The clip couldn’t be added to the collection."
+                    }
+                },
+                onCreateFailed: { errorMessage = "The collection couldn’t be created." }
+            )
         }
         .sheet(item: $notingClip) { clip in
             NoteEditorSheet(title: "Note on clip") { body in
@@ -116,6 +159,43 @@ struct CaptureDetailView: View {
         } message: { message in
             Text(message)
         }
+    }
+
+    @ViewBuilder
+    private func clipSaveActions(_ clip: Clip) -> some View {
+        Button("Add to collection", systemImage: "square.stack.badge.plus") { filingClip = clip }
+            .buttonStyle(.borderedProminent)
+        Button("Add note") { notingClip = clip }
+            .buttonStyle(.bordered)
+    }
+
+    private func filingPreview(_ clip: Clip) -> some View {
+        let filed = filedCollectionName != nil
+        let shape = RoundedRectangle(cornerRadius: 7)
+        return ZStack {
+            if filed {
+                shape.fill(Color.accentColor.opacity(0.14))
+                    .overlay { shape.strokeBorder(Color.accentColor.opacity(0.24)) }
+                    .frame(width: 38, height: 42)
+                    .rotationEffect(.degrees(-13))
+                    .offset(x: -5, y: -2)
+                shape.fill(.white)
+                    .overlay { shape.strokeBorder(Color.accentColor.opacity(0.24)) }
+                    .frame(width: 38, height: 42)
+                    .rotationEffect(.degrees(11))
+                    .offset(x: 5, y: -2)
+            }
+            ClipThumbnail(clip: clip)
+                .frame(width: 42, height: 44)
+                .clipShape(shape)
+                .overlay { shape.strokeBorder(.white, lineWidth: 2) }
+                .scaleEffect(filed ? 0.83 : 1)
+                .rotationEffect(.degrees(filed ? -5 : 0))
+                .offset(y: filed ? 5 : 0)
+        }
+        .frame(width: 52, height: 52)
+        .animation(reduceMotion ? nil : .spring(response: 0.36, dampingFraction: 0.76), value: filed)
+        .accessibilityHidden(true)
     }
 
     /// Runs once per visit: remembers the previous open date for display, then stamps `lastOpenedAt`.
