@@ -126,6 +126,7 @@ struct CollectionContents: View {
         .navigationTitle(collection.name)
         .toolbar {
             EditButton()
+            ExportMapButton(collection: collection)
             Menu("Add", systemImage: "plus") {
                 Button("Add existing") { adding = true }
                 Button("New note") {

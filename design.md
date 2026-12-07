@@ -198,7 +198,7 @@ On app launch and on scene `.active`, run `ImportService.processPendingOCR()` wh
 
 ## 10. Non-goals (do not build)
 
-Collaboration, sharing/public collections, iCloud/CloudKit sync, automatic moodboards, reminders/notifications, AI/LLM classification or tagging, a freeform canvas or desktop/Mac companion (that appears in our sketch as a *future* desktop view; **do not build it**), auto-detection of regions, tags/folders hierarchy, nested collections, duplicate detection, undo/redo, export, onboarding, settings screen, localization, iPad layouts, accessibility beyond SwiftUI defaults (but do add `accessibilityLabel`s to image-only buttons).
+Collaboration, sharing/public collections, iCloud/CloudKit sync, automatic moodboards, reminders/notifications, AI/LLM classification or tagging, a native desktop/Mac app or a freeform canvas inside the iOS app (the desktop view is the one-way exported Collection Map in §14 only), syncing or importing edits back from the desktop, user-drawn links between arbitrary cards, auto-detection of regions, tags/folders hierarchy, nested collections, duplicate detection, undo/redo, export (other than the §14 map), onboarding, settings screen, localization, iPad layouts, accessibility beyond SwiftUI defaults (but do add `accessibilityLabel`s to image-only buttons).
 
 ## 11. Quality bar
 
@@ -219,3 +219,13 @@ Provide a `SeedData` helper (debug-only, behind a hidden long-press or `#if DEBU
 2. App Group + SwiftData store location requires correct signing/capabilities on a real device. If container creation fails, show a clear fatal error screen instead of silently falling back to a private store.
 3. Source app/URL are rarely available from iOS; treat as optional metadata, never a promise.
 4. Large screenshots (e.g., long scrolling captures) can exceed memory limits when decoded. Use ImageIO downsampling for display and thumbnails; only decode full-res for cropping/OCR.
+
+## 14. Collection Map (desktop view, one-way export)
+
+A collection can be exported as a single self-contained `.html` file ("Export map" in Collection Detail → share sheet → AirDrop/Files/Mail). Opened in any desktop browser, it shows the collection as a spatial map. This is the "hypertext" made visible.
+
+- **Cards:** photos (image, title, membership reason), clips (cropped image, title, reason if filed), and notes (sticky notes). Collection notes sit in a strip above the board. Photos shown only because a filed clip came from them are marked "Source photo · not in this collection". All clips of every photo on the map are shown, filed or not.
+- **Links (built-in only):** clip → its region on the source photo (the region is outlined on the photo, as in the Source Map), and note → the photo or clip it annotates (dashed). Hovering a card highlights everything linked to it.
+- **Desktop interactions:** drag cards; pan and zoom; double-click or "New note" to add a note; drag a note's handle onto a photo/clip to attach it, or onto empty space to detach it; edit titles, reasons and note text inline; delete notes; auto layout; fit.
+- **One-way:** nothing comes back to the phone. "Save" downloads an updated copy of the same file (layout, notes, edits) to reopen later. Work also autosaves to the browser's `localStorage` for that export.
+- **Format:** `MapDocument` JSON (version 1) in `<script type="application/json" id="cp-data">`, base64 JPEGs in `id="cp-images"` (photos ≤1400 px, clips ≤600 px). No network, no third-party code. Built by `MapExporter` + `MapHTML` in core. The page is `Map/Resources/MapTemplate.html`.

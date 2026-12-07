@@ -8,7 +8,10 @@ let package = Package(
         .library(name: "CommonplaceCore", targets: ["CommonplaceCore"])
     ],
     targets: [
-        .target(name: "CommonplaceCore"),
+        .target(
+            name: "CommonplaceCore",
+            resources: [.copy("Map/Resources/MapTemplate.html")]
+        ),
         .testTarget(name: "CommonplaceCoreTests", dependencies: ["CommonplaceCore"])
     ]
 )

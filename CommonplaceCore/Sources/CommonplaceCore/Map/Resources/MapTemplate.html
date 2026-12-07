@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{TITLE}} · Commonplace map</title>
+<style>
+  :root {
+    --bg: #f4f2ee; --card: #fff; --ink: #1d1d1f; --muted: #6e6e73; --line: #2f6fde;
+    --note: #fff4b8; --note-ink: #3a3420; --border: rgba(0,0,0,.12); --accent: #2f6fde;
+    color-scheme: light dark;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #1c1c1e; --card: #2c2c2e; --ink: #f2f2f7; --muted: #a1a1a6; --line: #6ea2ff;
+      --note: #4a4322; --note-ink: #fbf3cf; --border: rgba(255,255,255,.14); --accent: #6ea2ff; }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink);
+    font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+  body { display: flex; flex-direction: column; overflow: hidden; }
+  header { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--border);
+    background: var(--card); flex-wrap: wrap; z-index: 2; }
+  header h1 { font-size: 17px; margin: 0; }
+  header .meta, header .status { color: var(--muted); font-size: 12px; }
+  header .spacer { flex: 1; }
+  button { font: inherit; border: 1px solid var(--border); background: var(--card); color: var(--ink);
+    border-radius: 8px; padding: 5px 10px; cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  #strip { display: flex; gap: 8px; padding: 8px 16px; border-bottom: 1px solid var(--border); overflow-x: auto;
+    background: var(--card); align-items: flex-start; }
+  #strip:empty { display: none; }
+  #strip .label { color: var(--muted); font-size: 12px; padding-top: 6px; white-space: nowrap; }
+  #viewport { position: relative; flex: 1; overflow: hidden; cursor: grab; touch-action: none; }
+  #viewport.panning { cursor: grabbing; }
+  #board { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  #links { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
+  #links path { fill: none; stroke: var(--line); stroke-width: 2; opacity: .6; vector-effect: non-scaling-stroke; }
+  #links path.note { stroke-dasharray: 6 5; stroke: var(--muted); opacity: .9; }
+  #links path.pending { opacity: .9; stroke: var(--accent); stroke-dasharray: 4 4; }
+  #links path.lit { opacity: 1; stroke-width: 3; }
+  #links circle { fill: var(--line); }
+  .card { position: absolute; background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+    box-shadow: 0 2px 10px rgba(0,0,0,.08); cursor: grab; user-select: none; }
+  .card.dragging { cursor: grabbing; box-shadow: 0 10px 30px rgba(0,0,0,.2); z-index: 5; }
+  .card.lit { outline: 3px solid var(--accent); }
+  .card .media { position: relative; border-radius: 11px 11px 0 0; overflow: hidden; background: rgba(127,127,127,.15); }
+  .card .media img { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+  .card .media .missing { display: flex; align-items: center; justify-content: center; height: 100%; color: var(--muted); font-size: 12px; }
+  .card .body { padding: 8px 10px 10px; }
+  .card .kind { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  .card .title { font-weight: 600; }
+  .card .reason { color: var(--muted); font-style: italic; font-size: 13px; }
+  .card.photo.source { opacity: .8; border-style: dashed; }
+  .region { position: absolute; border: 2px solid var(--line); background: rgba(47,111,222,.15); border-radius: 4px; }
+  .region.lit { background: rgba(47,111,222,.4); }
+  [contenteditable] { outline: none; border-radius: 4px; cursor: text; user-select: text; min-height: 1.4em; }
+  [contenteditable]:hover { background: rgba(127,127,127,.12); }
+  [contenteditable]:focus { background: rgba(127,127,127,.18); }
+  [contenteditable]:empty::before { content: attr(data-placeholder); color: var(--muted); opacity: .7; }
+  .note { background: var(--note); color: var(--note-ink); width: 200px; border-radius: 4px 12px 12px 12px; }
+  .note .body { padding: 10px 12px 12px; white-space: pre-wrap; }
+  .note .tools { display: flex; justify-content: space-between; align-items: center; font-size: 11px; opacity: .75; }
+  .note .tools button { border: none; background: none; padding: 0 4px; font-size: 14px; color: inherit; }
+  .handle { position: absolute; right: -9px; top: 50%; width: 16px; height: 16px; margin-top: -8px; border-radius: 50%;
+    background: var(--accent); border: 3px solid var(--card); cursor: crosshair; }
+  #strip .note { position: static; flex: 0 0 220px; }
+  #strip .note .handle { display: none; }
+  .drop-target { outline: 3px dashed var(--accent); }
+  #legend { position: absolute; left: 12px; bottom: 12px; background: var(--card); border: 1px solid var(--border);
+    border-radius: 10px; padding: 8px 12px; font-size: 12px; color: var(--muted); line-height: 1.7; cursor: default; }
+  #legend summary { cursor: pointer; color: var(--ink); }
+  #legend svg { vertical-align: middle; margin-right: 6px; }
+  #banner { display: none; padding: 6px 16px; background: var(--note); color: var(--note-ink); font-size: 13px; }
+  #banner button { margin-left: 8px; padding: 2px 8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title"></h1>
+  <span class="meta" id="meta"></span>
+  <span class="spacer"></span>
+  <span class="status" id="status">Edits here stay in this file.</span>
+  <button id="new-note" title="Or double-click empty space">New note</button>
+  <button id="relayout">Auto layout</button>
+  <button id="fit">Fit</button>
+  <button id="save" class="primary" title="Download this map with your changes">Save</button>
+</header>
+<div id="banner">Restored unsaved changes from this browser.<button id="discard">Discard them</button></div>
+<div id="strip"></div>
+<div id="viewport">
+  <div id="board"><svg id="links" xmlns="http://www.w3.org/2000/svg"></svg></div>
+  <details id="legend">
+    <summary>Legend &amp; tips</summary>
+    <div><svg width="28" height="6"><path d="M0 3H28" stroke="currentColor" stroke-width="2"/></svg>clip lifted from a region</div>
+    <div><svg width="28" height="6"><path d="M0 3H28" stroke="currentColor" stroke-width="2" stroke-dasharray="6 5"/></svg>note about a photo or clip</div>
+    <div>Drag a note's <b style="color:var(--accent)">●</b> onto a card to attach it, or onto empty space to detach.</div>
+    <div>Scroll to pan · ⌘/Ctrl + scroll or pinch to zoom · double-click to add a note</div>
+  </details>
+</div>
+<script type="application/json" id="cp-data">{{DATA}}</script>
+<script type="application/json" id="cp-images">{{IMAGES}}</script>
+<script>
+"use strict";
+(() => {
+  const embedded = JSON.parse(document.getElementById("cp-data").textContent);
+  const images = JSON.parse(document.getElementById("cp-images").textContent);
+  const storageKey = "commonplace-map:" + embedded.collection.id + ":" + embedded.collection.exportedAt;
+  let data = embedded;
+
+  // Restore unsaved work from this browser if it is newer than the file.
+  try {
+    const stored = JSON.parse(localStorage.getItem(storageKey) || "null");
+    if (stored && (stored.savedAt || 0) > (embedded.savedAt || 0)) {
+      data = stored;
+      document.getElementById("banner").style.display = "block";
+    }
+  } catch (e) { /* private mode or corrupt entry: use the file */ }
+
+  const viewport = document.getElementById("viewport");
+  const board = document.getElementById("board");
+  const links = document.getElementById("links");
+  const strip = document.getElementById("strip");
+  const view = { x: 40, y: 40, k: 1 };
+  const SIZES = { photo: 260, photoMaxH: 460, clip: 180, clipMaxH: 260 };
+  const cards = new Map();   // node id -> element
+  let dirty = false;
+
+  // ---------- helpers ----------
+  const el = (tag, cls, text) => {
+    const node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text != null) node.textContent = text;
+    return node;
+  };
+  const uuid = () => (crypto.randomUUID ? crypto.randomUUID() :
+    "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, c => {
+      const r = Math.random() * 16 | 0; return (c === "x" ? r : (r & 3 | 8)).toString(16);
+    })).toUpperCase();
+  const photoById = id => data.photos.find(p => p.id === id);
+  const clipById = id => data.clips.find(c => c.id === id);
+  const noteById = id => data.notes.find(n => n.id === id);
+  const toBoard = (clientX, clientY) => {
+    const r = viewport.getBoundingClientRect();
+    return { x: (clientX - r.left - view.x) / view.k, y: (clientY - r.top - view.y) / view.k };
+  };
+  const centerOf = node => {
+    const r = node.getBoundingClientRect();
+    return toBoard(r.left + r.width / 2, r.top + r.height / 2);
+  };
+  /// Follows one pointer until it lifts. Listeners live on window so a lost capture can't strand a drag.
+  function track(e, captureEl, onMove, onEnd) {
+    try { captureEl.setPointerCapture(e.pointerId); } catch (err) { /* window listeners still track it */ }
+    const id = e.pointerId;
+    const move = ev => { if (ev.pointerId === id) onMove(ev); };
+    const end = ev => {
+      if (ev.pointerId !== id) return;
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", end);
+      window.removeEventListener("pointercancel", end);
+      onEnd(ev);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
+  }
+  const applyView = () => { board.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.k})`; };
+
+  function editable(cls, value, placeholder, onChange) {
+    const node = el("div", cls, value || "");
+    try { node.contentEditable = "plaintext-only"; } catch (e) { node.contentEditable = "true"; }
+    if (node.contentEditable !== "plaintext-only") node.contentEditable = "true";
+    node.dataset.placeholder = placeholder;
+    node.addEventListener("input", () => {
+      const text = node.innerText.replace(/ /g, " ").trim();
+      onChange(text.length ? text : null);
+      markDirty();
+      drawLinks();
+    });
+    node.addEventListener("blur", () => { if (!node.innerText.trim()) node.textContent = ""; });
+    node.addEventListener("keydown", e => { if (e.key === "Escape") node.blur(); });
+    return node;
+  }
+
+  function media(imageKey, width, height) {
+    const box = el("div", "media");
+    box.style.width = width + "px";
+    box.style.height = height + "px";
+    if (imageKey && images[imageKey]) {
+      const img = el("img");
+      img.alt = "";
+      img.src = "data:image/jpeg;base64," + images[imageKey];
+      box.appendChild(img);
+    } else {
+      box.appendChild(el("div", "missing", "Image unavailable"));
+    }
+    return box;
+  }
+
+  function fitSize(aspectHOverW, maxW, maxH) {
+    let w = maxW, h = maxW * aspectHOverW;
+    if (h > maxH) { h = maxH; w = maxH / aspectHOverW; }
+    return { w: Math.round(w), h: Math.round(h) };
+  }
+
+  // ---------- cards ----------
+  function photoCard(photo) {
+    const card = el("div", "card photo" + (photo.isMember ? "" : " source"));
+    const size = fitSize(photo.height / photo.width, SIZES.photo, SIZES.photoMaxH);
+    card.style.width = size.w + "px";
+    const box = media(photo.imageKey, size.w, size.h);
+    for (const clip of data.clips.filter(c => c.captureID === photo.id)) {
+      const region = el("div", "region");
+      region.dataset.clip = clip.id;
+      Object.assign(region.style, {
+        left: clip.rect.x * 100 + "%", top: clip.rect.y * 100 + "%",
+        width: clip.rect.w * 100 + "%", height: clip.rect.h * 100 + "%"
+      });
+      box.appendChild(region);
+    }
+    card.appendChild(box);
+    const body = el("div", "body");
+    body.appendChild(el("div", "kind", photo.isMember ? "Photo" : "Source photo · not in this collection"));
+    body.appendChild(editable("title", photo.title, "Untitled photo", v => { photo.title = v; }));
+    if (photo.isMember) {
+      body.appendChild(editable("reason", photo.reason, "Why is it here?", v => { photo.reason = v; }));
+    }
+    card.appendChild(body);
+    return card;
+  }
+
+  function clipCard(clip) {
+    const card = el("div", "card clip");
+    const photo = photoById(clip.captureID);
+    const aspect = photo ? (clip.rect.h * photo.height) / (clip.rect.w * photo.width) : 1;
+    const size = fitSize(aspect, SIZES.clip, SIZES.clipMaxH);
+    card.style.width = Math.max(size.w, 140) + "px";
+    card.appendChild(media(clip.imageKey, Math.max(size.w, 140), size.h));
+    const body = el("div", "body");
+    body.appendChild(el("div", "kind", clip.isMember ? "Clip" : "Clip · not filed here"));
+    body.appendChild(editable("title", clip.title, "Untitled clip", v => { clip.title = v; }));
+    if (clip.isMember) {
+      body.appendChild(editable("reason", clip.reason, "Why is it here?", v => { clip.reason = v; }));
+    }
+    card.appendChild(body);
+    return card;
+  }
+
+  function noteCard(note) {
+    const card = el("div", "card note");
+    const body = el("div", "body");
+    const tools = el("div", "tools");
+    tools.appendChild(el("span", "kind", noteLabel(note)));
+    const del = el("button", "", "×");
+    del.title = "Delete note";
+    del.setAttribute("aria-label", "Delete note");
+    del.addEventListener("click", () => {
+      if (!confirm("Delete this note from the map?")) return;
+      data.notes = data.notes.filter(n => n !== note);
+      delete data.positions[note.id];
+      markDirty();
+      render();
+    });
+    tools.appendChild(del);
+    body.appendChild(tools);
+    body.appendChild(editable("text", note.body, "Write a note…", v => { note.body = v || ""; }));
+    card.appendChild(body);
+    if (note.parent.kind !== "collection") {
+      const handle = el("div", "handle");
+      handle.title = "Drag onto a photo or clip to attach";
+      card.appendChild(handle);
+    }
+    return card;
+  }
+
+  function noteLabel(note) {
+    switch (note.parent.kind) {
+      case "capture": return "Note on photo";
+      case "clip": return "Note on clip";
+      case "collection": return "Collection note";
+      default: return "Note";
+    }
+  }
+
+  // ---------- render ----------
+  function render() {
+    for (const card of cards.values()) card.remove();
+    cards.clear();
+    strip.textContent = "";
+
+    const collectionNotes = data.notes.filter(n => n.parent.kind === "collection");
+    if (collectionNotes.length) {
+      strip.appendChild(el("div", "label", "About this collection"));
+      for (const note of collectionNotes) strip.appendChild(noteCard(note));
+    }
+
+    const add = (id, kind, card) => {
+      card.dataset.id = id;
+      card.dataset.kind = kind;
+      board.appendChild(card);
+      cards.set(id, card);
+      wireCard(card);
+    };
+    data.photos.forEach(p => add(p.id, "photo", photoCard(p)));
+    data.clips.forEach(c => add(c.id, "clip", clipCard(c)));
+    data.notes.filter(n => n.parent.kind !== "collection").forEach(n => add(n.id, "note", noteCard(n)));
+
+    const missing = [...cards.keys()].some(id => !data.positions[id]);
+    if (missing) layout(Object.keys(data.positions).length === 0);
+    placeAll();
+    drawLinks();
+  }
+
+  function placeAll() {
+    for (const [id, card] of cards) {
+      const p = data.positions[id] || { x: 0, y: 0 };
+      card.style.left = p.x + "px";
+      card.style.top = p.y + "px";
+    }
+  }
+
+  /// Clusters: each photo with its clips in a column to the right and its notes underneath.
+  /// Standalone notes get their own column on the left. With `all` false only unplaced cards move.
+  function layout(all) {
+    const gap = 28, clusterGap = 90, rowWidth = 1800;
+    const size = id => ({ w: cards.get(id).offsetWidth, h: cards.get(id).offsetHeight });
+    const pos = {};
+    const notesOf = (kind, id) => data.notes.filter(n => n.parent.kind === kind && n.parent.id === id);
+
+    let originX = 0;
+    const standalone = data.notes.filter(n => n.parent.kind === "standalone"
+      || (n.parent.kind !== "collection" && !cards.has(n.parent.id)));
+    if (standalone.length) {
+      let y = 0;
+      for (const n of standalone) { pos[n.id] = { x: 0, y }; y += size(n.id).h + gap; }
+      originX = 200 + clusterGap;
+    }
+
+    let x = originX, y = 0, rowH = 0;
+    for (const photo of data.photos) {
+      const ps = size(photo.id);
+      const clips = data.clips.filter(c => c.captureID === photo.id);
+      const local = {};
+      local[photo.id] = { x: 0, y: 0 };
+      let below = ps.h + gap;
+      for (const n of notesOf("capture", photo.id)) { local[n.id] = { x: 0, y: below }; below += size(n.id).h + gap; }
+      let width = ps.w, height = below - gap, cy = 0;
+      const cx = ps.w + gap * 2;
+      for (const clip of clips) {
+        const cs = size(clip.id);
+        local[clip.id] = { x: cx, y: cy };
+        let nx = cx + cs.w + gap, ny = cy, rowBottom = cy + cs.h;
+        for (const n of notesOf("clip", clip.id)) {
+          local[n.id] = { x: nx, y: ny };
+          width = Math.max(width, nx + 200);
+          ny += size(n.id).h + gap;
+          rowBottom = Math.max(rowBottom, ny - gap);
+        }
+        width = Math.max(width, cx + cs.w);
+        cy = rowBottom + gap;
+        height = Math.max(height, cy - gap);
+      }
+      if (x > originX && x + width > originX + rowWidth) { x = originX; y += rowH + clusterGap; rowH = 0; }
+      for (const id in local) pos[id] = { x: x + local[id].x, y: y + local[id].y };
+      x += width + clusterGap;
+      rowH = Math.max(rowH, height);
+    }
+    // Clips whose photo isn't on the map (shouldn't happen) go in a final row.
+    for (const clip of data.clips) {
+      if (!pos[clip.id]) { pos[clip.id] = { x, y }; x += size(clip.id).w + gap; }
+    }
+    for (const id of cards.keys()) {
+      if (!pos[id]) continue;
+      if (all || !data.positions[id]) data.positions[id] = pos[id];
+    }
+  }
+
+  // ---------- links ----------
+  function drawLinks(pending) {
+    links.textContent = "";
+    const path = (a, b, cls, ids) => {
+      const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      const dx = Math.max(40, Math.abs(b.x - a.x) / 2);
+      p.setAttribute("d", `M${a.x},${a.y} C${a.x + dx},${a.y} ${b.x - dx},${b.y} ${b.x},${b.y}`);
+      if (cls) p.setAttribute("class", cls);
+      if (ids) p.dataset.ids = ids.join(" ");
+      links.appendChild(p);
+      return p;
+    };
+    for (const clip of data.clips) {
+      const card = cards.get(clip.id);
+      const region = board.querySelector(`.region[data-clip="${clip.id}"]`);
+      if (!card || !region) continue;
+      const from = centerOf(region);
+      path(from, centerOf(card), "", [clip.id, clip.captureID]);
+      const dot = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+      dot.setAttribute("cx", from.x); dot.setAttribute("cy", from.y); dot.setAttribute("r", 4);
+      links.appendChild(dot);
+    }
+    for (const note of data.notes) {
+      if (note.parent.kind !== "capture" && note.parent.kind !== "clip") continue;
+      const a = cards.get(note.id), b = cards.get(note.parent.id);
+      if (a && b) path(centerOf(a), centerOf(b), "note", [note.id, note.parent.id]);
+    }
+    if (pending) path(pending.from, pending.to, "pending");
+  }
+
+  // Hover highlight: a card, everything linked to it, and the lines between them.
+  function highlight(id, on) {
+    const related = new Set([id]);
+    const clip = clipById(id), note = noteById(id);
+    if (clip) related.add(clip.captureID);
+    if (note && note.parent.id) related.add(note.parent.id);
+    data.clips.filter(c => c.captureID === id).forEach(c => related.add(c.id));
+    data.notes.filter(n => n.parent.id === id).forEach(n => related.add(n.id));
+    for (const rid of related) { const c = cards.get(rid); if (c) c.classList.toggle("lit", on && rid !== id); }
+    links.querySelectorAll("path").forEach(p => {
+      const ids = (p.dataset.ids || "").split(" ");
+      p.classList.toggle("lit", on && ids.includes(id));
+    });
+    board.querySelectorAll(".region").forEach(r => {
+      r.classList.toggle("lit", on && (r.dataset.clip === id || (clip && r.dataset.clip === clip.id)));
+    });
+  }
+
+  // ---------- interaction ----------
+  function wireCard(card) {
+    const id = card.dataset.id;
+    card.addEventListener("pointerenter", () => highlight(id, true));
+    card.addEventListener("pointerleave", () => highlight(id, false));
+    card.addEventListener("pointerdown", e => {
+      if (e.button !== 0 || e.target.isContentEditable || e.target.closest("button")) return;
+      e.stopPropagation();
+      if (e.target.classList.contains("handle")) { startLinkDrag(e, id); return; }
+      startCardDrag(e, card, id);
+    });
+  }
+
+  function startCardDrag(e, card, id) {
+    const start = toBoard(e.clientX, e.clientY);
+    const origin = { ...data.positions[id] };
+    let moved = false;
+    track(e, card, ev => {
+      const p = toBoard(ev.clientX, ev.clientY);
+      const dx = p.x - start.x, dy = p.y - start.y;
+      if (!moved && Math.hypot(dx, dy) < 3) return;
+      if (!moved) { moved = true; card.classList.add("dragging"); }
+      data.positions[id] = { x: Math.round(origin.x + dx), y: Math.round(origin.y + dy) };
+      card.style.left = data.positions[id].x + "px";
+      card.style.top = data.positions[id].y + "px";
+      drawLinks();
+    }, () => {
+      card.classList.remove("dragging");
+      if (moved) markDirty();
+    });
+  }
+
+  function targetCardAt(clientX, clientY, excludeId) {
+    const hit = document.elementFromPoint(clientX, clientY);
+    const card = hit && hit.closest(".card");
+    if (!card || card.dataset.id === excludeId) return null;
+    return card.dataset.kind === "photo" || card.dataset.kind === "clip" ? card : null;
+  }
+
+  function startLinkDrag(e, noteId) {
+    const note = noteById(noteId);
+    const source = cards.get(noteId);
+    let target = null;
+    track(e, e.target, ev => {
+      if (target) target.classList.remove("drop-target");
+      target = targetCardAt(ev.clientX, ev.clientY, noteId);
+      if (target) target.classList.add("drop-target");
+      drawLinks({ from: centerOf(source), to: toBoard(ev.clientX, ev.clientY) });
+    }, ev => {
+      if (target) target.classList.remove("drop-target");
+      if (ev.type !== "pointerup") { drawLinks(); return; }
+      const p = toBoard(ev.clientX, ev.clientY);
+      const sp = centerOf(source);
+      if (target) {
+        note.parent = { kind: target.dataset.kind === "photo" ? "capture" : "clip", id: target.dataset.id };
+      } else if (Math.hypot(p.x - sp.x, p.y - sp.y) > 30) {
+        note.parent = { kind: "standalone" };
+      } else {
+        drawLinks();
+        return;
+      }
+      markDirty();
+      render();
+    });
+  }
+
+  // Pan with background drag or scroll; zoom with ctrl/cmd + scroll (trackpad pinch sends ctrlKey).
+  viewport.addEventListener("pointerdown", e => {
+    if (e.button !== 0 || e.target.closest("#legend")) return;
+    const start = { x: e.clientX - view.x, y: e.clientY - view.y };
+    viewport.classList.add("panning");
+    track(e, viewport, ev => {
+      view.x = ev.clientX - start.x; view.y = ev.clientY - start.y; applyView();
+    }, () => viewport.classList.remove("panning"));
+  });
+  viewport.addEventListener("wheel", e => {
+    e.preventDefault();
+    if (e.ctrlKey || e.metaKey) {
+      const r = viewport.getBoundingClientRect();
+      const px = e.clientX - r.left, py = e.clientY - r.top;
+      const k = Math.min(2.5, Math.max(0.15, view.k * Math.exp(-e.deltaY * 0.01)));
+      view.x = px - (px - view.x) * (k / view.k);
+      view.y = py - (py - view.y) * (k / view.k);
+      view.k = k;
+    } else {
+      view.x -= e.deltaX;
+      view.y -= e.deltaY;
+    }
+    applyView();
+  }, { passive: false });
+  viewport.addEventListener("dblclick", e => {
+    if (e.target.closest(".card, #legend")) return;
+    addNote(toBoard(e.clientX, e.clientY));
+  });
+
+  function addNote(at) {
+    const note = { id: uuid(), body: "", parent: { kind: "standalone" } };
+    data.notes.push(note);
+    data.positions[note.id] = { x: Math.round(at.x - 100), y: Math.round(at.y - 30) };
+    markDirty();
+    render();
+    const text = cards.get(note.id).querySelector(".text");
+    text.focus();
+  }
+
+  function fit() {
+    if (!cards.size) return;
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const [id, card] of cards) {
+      const p = data.positions[id];
+      minX = Math.min(minX, p.x); minY = Math.min(minY, p.y);
+      maxX = Math.max(maxX, p.x + card.offsetWidth); maxY = Math.max(maxY, p.y + card.offsetHeight);
+    }
+    const r = viewport.getBoundingClientRect(), pad = 40;
+    view.k = Math.min(1, (r.width - pad * 2) / (maxX - minX), (r.height - pad * 2) / (maxY - minY));
+    view.x = pad - minX * view.k + Math.max(0, (r.width - pad * 2 - (maxX - minX) * view.k) / 2);
+    view.y = pad - minY * view.k;
+    applyView();
+  }
+
+  // ---------- saving ----------
+  let autosaveTimer = null;
+  function markDirty() {
+    dirty = true;
+    document.getElementById("status").textContent = "Unsaved changes (kept in this browser)";
+    clearTimeout(autosaveTimer);
+    autosaveTimer = setTimeout(() => {
+      data.savedAt = Date.now();
+      try { localStorage.setItem(storageKey, JSON.stringify(data)); } catch (e) { /* storage full or blocked */ }
+    }, 400);
+  }
+
+  function download() {
+    clearTimeout(autosaveTimer);
+    data.savedAt = Date.now();
+    data.notes = data.notes.filter(n => n.body.trim().length);
+    const copy = document.documentElement.cloneNode(true);
+    copy.querySelectorAll("#board .card").forEach(n => n.remove());
+    copy.querySelector("#links").textContent = "";
+    copy.querySelector("#strip").textContent = "";
+    copy.querySelector("#title").textContent = "";
+    copy.querySelector("#meta").textContent = "";
+    copy.querySelector("#banner").removeAttribute("style");
+    copy.querySelector("#status").textContent = "Edits here stay in this file.";
+    copy.querySelector("#cp-data").textContent = JSON.stringify(data).replace(/</g, "\\u003c");
+    const html = "<!DOCTYPE html>\n" + copy.outerHTML;
+    const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
+    const a = el("a");
+    a.href = url;
+    a.download = (data.collection.name.replace(/[\/\\:]/g, "-").trim() || "Collection") + ".commonplace.html";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    try { localStorage.setItem(storageKey, JSON.stringify(data)); } catch (e) { /* ignore */ }
+    dirty = false;
+    document.getElementById("status").textContent = "Saved a copy. Open the downloaded file to continue later.";
+    render();
+  }
+
+  document.getElementById("save").addEventListener("click", download);
+  document.getElementById("fit").addEventListener("click", fit);
+  document.getElementById("relayout").addEventListener("click", () => { layout(true); placeAll(); drawLinks(); fit(); markDirty(); });
+  document.getElementById("new-note").addEventListener("click", () => {
+    const r = viewport.getBoundingClientRect();
+    addNote(toBoard(r.left + r.width / 2, r.top + r.height / 2));
+  });
+  document.getElementById("discard").addEventListener("click", () => {
+    if (!confirm("Discard the changes kept in this browser and show the file as it was saved?")) return;
+    try { localStorage.removeItem(storageKey); } catch (e) { /* ignore */ }
+    location.reload();
+  });
+  window.addEventListener("beforeunload", e => {
+    if (!dirty) return;
+    data.savedAt = Date.now();
+    try { localStorage.setItem(storageKey, JSON.stringify(data)); } catch (err) { e.preventDefault(); }
+  });
+  window.addEventListener("resize", () => drawLinks());
+
+  // ---------- start ----------
+  const exported = new Date(data.collection.exportedAt);
+  document.getElementById("title").textContent = data.collection.name;
+  document.title = data.collection.name + " · Commonplace map";
+  const count = (n, word) => n + " " + word + (n === 1 ? "" : "s");
+  document.getElementById("meta").textContent = [
+    "Exported " + exported.toLocaleString(),
+    count(data.photos.length, "photo"), count(data.clips.length, "clip"), count(data.notes.length, "note")
+  ].join(" · ");
+  applyView();
+  render();
+  // Images load asynchronously; redraw links and fit once sizes settle.
+  const settle = () => { drawLinks(); fit(); };
+  if (document.readyState === "complete") settle(); else window.addEventListener("load", settle);
+})();
+</script>
+</body>
+</html>

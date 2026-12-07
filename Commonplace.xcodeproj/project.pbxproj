@@ -35,6 +35,7 @@
 		B9166423F434FC29AACCBEF5 /* SharedItemLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 857B062FE05810A9C483E0AD /* SharedItemLoader.swift */; };
 		BF857770C044029CBA684B52 /* ClipEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7E6A5CD2414884809374B9C /* ClipEditorView.swift */; };
 		D3F7DB7C20FCB109DE558698 /* ClipsStripSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6986B6F5D4699C2437BFA0FA /* ClipsStripSection.swift */; };
+		D6C8A22A2D4FCBED0FDB0909 /* CollectionMapExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10FF7607CB4B4A5240C3DF07 /* CollectionMapExport.swift */; };
 		DA1603B40B17ABF3B0C98977 /* CommonplaceCore in Frameworks */ = {isa = PBXBuildFile; productRef = 47F963EA3627300D8FD9CEB7 /* CommonplaceCore */; };
 		E6742A4B9F2F8400ACE9CB6F /* AppServices.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4352FFCC87D983B948E42CE /* AppServices.swift */; };
 		E6DAFE67A4F9A33C4B7A3E47 /* Navigation.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7C727BF6A4A30CC9520BA82 /* Navigation.swift */; };
@@ -73,6 +74,7 @@
 		0098564F285589C6A0BD2D68 /* ShareModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareModel.swift; sourceTree = "<group>"; };
 		0185C5864E0E0760EBD6284D /* CollectionChipsSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CollectionChipsSection.swift; sourceTree = "<group>"; };
 		0745549E896E0B48E50520AF /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		10FF7607CB4B4A5240C3DF07 /* CollectionMapExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CollectionMapExport.swift; sourceTree = "<group>"; };
 		12CBCAB1D8D76E2665B10E68 /* ThumbnailLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThumbnailLoader.swift; sourceTree = "<group>"; };
 		1389794030548091D3CBD045 /* CommonplaceApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommonplaceApp.swift; sourceTree = "<group>"; };
 		33CCB79955B9D4DF233BA303 /* CaptureDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureDetailView.swift; sourceTree = "<group>"; };
@@ -149,6 +151,7 @@
 		097581A910C1204F49CC4F73 /* Collections */ = {
 			isa = PBXGroup;
 			children = (
+				10FF7607CB4B4A5240C3DF07 /* CollectionMapExport.swift */,
 				A0B1F9C0FF49DDA1E4A931AA /* CollectionsView.swift */,
 			);
 			path = Collections;
@@ -411,6 +414,7 @@
 				A59F2F6B3FB92ED89FEC22BC /* ClipThumbnail.swift in Sources */,
 				D3F7DB7C20FCB109DE558698 /* ClipsStripSection.swift in Sources */,
 				2F1B9A5A0F1F61F5FD8939D2 /* CollectionChipsSection.swift in Sources */,
+				D6C8A22A2D4FCBED0FDB0909 /* CollectionMapExport.swift in Sources */,
 				71961136F9CF6D409AAC359F /* CollectionPickerSheet.swift in Sources */,
 				13059FD6DD349F87A2A12A87 /* CollectionsView.swift in Sources */,
 				848705E11D52BB585A84DD29 /* CommonplaceApp.swift in Sources */,
