@@ -42,4 +42,38 @@ final class ClipServiceTests: XCTestCase {
         }
         XCTAssertEqual(try context.fetchCount(FetchDescriptor<Clip>()), 1)
     }
+
+    @MainActor
+    func testMultipleClipsTitleAndDeleteLeaveCaptureIntact() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let imageStore = ImageStore(directory: directory)
+        let context = ModelContext(try makeModelContainer(inMemory: true))
+        let capture = try ImportService(context: context, imageStore: imageStore, ocrMode: .deferred)
+            .importImage(data: TestImages.encode(TestImages.receipt()))
+        let collection = try CollectionService(context: context).createCollection(name: "Details")
+        let service = ClipService(context: context, imageStore: imageStore, ocrService: StubRecognizer())
+
+        let top = try await service.createClip(from: capture, rect: NormalizedRect(x: 0, y: 0, width: 1, height: 0.5))
+        let bottom = try await service.createClip(from: capture, rect: NormalizedRect(x: 0, y: 0.5, width: 1, height: 0.5))
+        XCTAssertEqual(Set(capture.clips.map(\.id)), [top.id, bottom.id])
+
+        try service.setTitle("  Header ", for: top)
+        XCTAssertEqual(top.title, "Header")
+        try service.setTitle(" ", for: top)
+        XCTAssertNil(top.title)
+
+        try NoteService(context: context).addNote(body: "Why", to: .clip(top))
+        try CollectionService(context: context).addItem(.clip(top), to: collection)
+        try service.deleteClip(top)
+
+        XCTAssertEqual(capture.clips.map(\.id), [bottom.id])
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<Note>()), 0)
+        XCTAssertTrue(collection.items.isEmpty)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<Capture>()), 1)
+    }
+}
+
+private struct StubRecognizer: TextRecognizing {
+    func recognizeText(in image: CGImage) async throws -> String { "stub" }
 }

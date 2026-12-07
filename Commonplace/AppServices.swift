@@ -12,6 +12,7 @@ final class AppServices {
     let importService: ImportService
     let captureService: CaptureService
     let collections: CollectionService
+    let notes: NoteService
     let clipService: ClipService
     let thumbnails: ThumbnailLoader
 
@@ -25,6 +26,7 @@ final class AppServices {
         )
         self.captureService = CaptureService(context: container.mainContext, imageStore: imageStore)
         self.collections = CollectionService(context: container.mainContext)
+        self.notes = NoteService(context: container.mainContext)
         self.clipService = ClipService(context: container.mainContext, imageStore: imageStore, ocrService: ocrService)
         self.thumbnails = ThumbnailLoader(imageStore: imageStore)
     }

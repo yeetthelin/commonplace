@@ -7,14 +7,12 @@ import SwiftUI
 struct InboxView: View {
     @Environment(AppServices.self) private var services
     @Query(sort: \Capture.importedAt, order: .reverse) private var captures: [Capture]
-    @Query(sort: \CommonplaceCore.Collection.name) private var collections: [CommonplaceCore.Collection]
 
     @State private var pickerSelection: [PhotosPickerItem] = []
     @State private var isImporting = false
     @State private var failedImportCount = 0
     @State private var pendingDeletion: Capture?
     @State private var filing: Capture?
-    @State private var newCollectionName = ""
     @State private var errorMessage: String?
 
     /// Inbox is a query, not a stored flag: captures with zero memberships.
@@ -23,15 +21,12 @@ struct InboxView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        RoutedStack {
             Group {
                 if inboxCaptures.isEmpty && !isImporting {
                     emptyState
                 } else {
-                    InboxGrid(captures: inboxCaptures, onFile: {
-                        newCollectionName = ""
-                        filing = $0
-                    }, onDelete: { pendingDeletion = $0 })
+                    InboxGrid(captures: inboxCaptures, onFile: { filing = $0 }, onDelete: { pendingDeletion = $0 })
                 }
             }
             .navigationTitle("Inbox")
@@ -47,30 +42,10 @@ struct InboxView: View {
             }
         }
         .sheet(item: $filing) { capture in
-            NavigationStack {
-                List {
-                    ForEach(collections) { collection in
-                        Button(collection.name) { file(capture, in: collection) }
-                    }
-                    Section("New collection") {
-                        TextField("Name", text: $newCollectionName)
-                        Button("Create and add") {
-                            do {
-                                let collection = try services.collections.createCollection(
-                                    name: newCollectionName.trimmingCharacters(in: .whitespacesAndNewlines)
-                                )
-                                file(capture, in: collection)
-                            } catch {
-                                filing = nil
-                                errorMessage = "The collection couldn't be created."
-                            }
-                        }
-                        .disabled(newCollectionName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    }
-                }
-                .navigationTitle("Add to collection")
-                .toolbar { Button("Cancel") { filing = nil } }
-            }
+            CollectionPickerSheet(
+                onPick: { file(capture, in: $0) },
+                onCreateFailed: { errorMessage = "The collection couldn't be created." }
+            )
         }
         .onChange(of: pickerSelection) { _, items in
             guard !items.isEmpty else { return }
@@ -152,7 +127,6 @@ struct InboxView: View {
     private func file(_ capture: Capture, in collection: CommonplaceCore.Collection) {
         do { try services.collections.addItem(.capture(capture), to: collection) }
         catch { errorMessage = "The screenshot couldn't be added." }
-        filing = nil
     }
 }
 

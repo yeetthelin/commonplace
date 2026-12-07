@@ -38,4 +38,25 @@ final class CaptureServiceTests: XCTestCase {
         }
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: directory.path).count, 2)
     }
+
+    @MainActor
+    func testSetTitleTrimsAndClearsAndMarkOpenedRecordsDate() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let imageStore = ImageStore(directory: directory)
+        let context = ModelContext(try makeModelContainer(inMemory: true))
+        let capture = try ImportService(context: context, imageStore: imageStore, ocrMode: .deferred)
+            .importImage(data: TestImages.encode(TestImages.receipt()))
+        let service = CaptureService(context: context, imageStore: imageStore)
+
+        try service.setTitle("  Chair listing ", for: capture)
+        XCTAssertEqual(capture.title, "Chair listing")
+        try service.setTitle("   ", for: capture)
+        XCTAssertNil(capture.title)
+
+        XCTAssertNil(capture.lastOpenedAt)
+        let opened = Date(timeIntervalSince1970: 1_800_000_000)
+        try service.markOpened(capture, at: opened)
+        XCTAssertEqual(capture.lastOpenedAt, opened)
+    }
 }

@@ -12,11 +12,9 @@ struct CollectionsView: View {
     @State private var failed = false
 
     var body: some View {
-        NavigationStack {
+        RoutedStack {
             List(collections) { collection in
-                NavigationLink {
-                    CollectionContents(collection: collection)
-                } label: {
+                NavigationLink(value: Route.collection(collection)) {
                     HStack {
                         if let first = OrderingService.orderedItems(in: collection).first {
                             CollectionThumbnail(item: first)
@@ -76,7 +74,8 @@ struct CollectionsView: View {
     }
 }
 
-private struct CollectionContents: View {
+/// Collection Detail (design.md §7.4). Also pushed from Capture Detail's collection chips.
+struct CollectionContents: View {
     let collection: CommonplaceCore.Collection
     @Environment(AppServices.self) private var services
     @State private var adding = false
@@ -91,21 +90,21 @@ private struct CollectionContents: View {
         List {
             ForEach(collection.notes) { note in Text(note.body) }
             ForEach(items) { item in
-                HStack {
-                    CollectionThumbnail(item: item)
-                    VStack(alignment: .leading) {
-                        Text(item.note?.body ?? item.capture?.title ?? item.clip?.title ?? (item.kind == .clip ? "Clip" : "Screenshot"))
-                        if let reason = item.reason {
-                            Text(reason).font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                }
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    if let existing = item.note {
-                        note = existing
-                        draft = existing.body
-                        writing = true
+                Group {
+                    if let capture = item.capture {
+                        NavigationLink(value: Route.capture(capture)) { row(for: item) }
+                    } else if let clip = item.clip {
+                        NavigationLink(value: Route.clip(clip)) { row(for: item) }
+                    } else {
+                        row(for: item)
+                            .contentShape(Rectangle())
+                            .onTapGesture {
+                                if let existing = item.note {
+                                    note = existing
+                                    draft = existing.body
+                                    writing = true
+                                }
+                            }
                     }
                 }
                 .contextMenu {
@@ -172,6 +171,18 @@ private struct CollectionContents: View {
         .alert("Couldn't Save Changes", isPresented: $failed) { Button("OK", role: .cancel) {} }
     }
 
+    private func row(for item: CollectionItem) -> some View {
+        HStack {
+            CollectionThumbnail(item: item)
+            VStack(alignment: .leading) {
+                Text(item.note?.body ?? item.capture?.title ?? item.clip?.title ?? (item.kind == .clip ? "Clip" : "Screenshot"))
+                if let reason = item.reason {
+                    Text(reason).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
     private func perform(_ action: () throws -> Void) {
         do { try action() }
         catch { failed = true }
@@ -193,23 +204,6 @@ private struct CollectionThumbnail: View {
         }
         .frame(width: 48, height: 56)
         .clipped()
-    }
-}
-
-private struct ClipThumbnail: View {
-    let clip: Clip
-    @Environment(AppServices.self) private var services
-    @State private var image: CGImage?
-
-    var body: some View {
-        Group {
-            if let image {
-                Image(decorative: image, scale: 1).resizable().scaledToFit()
-            } else {
-                Image(systemName: "crop").foregroundStyle(.secondary)
-            }
-        }
-        .task(id: clip.id) { image = try? services.clipService.thumbnail(for: clip) }
     }
 }
 

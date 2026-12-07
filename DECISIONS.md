@@ -19,3 +19,14 @@ One line per judgment call.
 - Phase 3: Inbox filters `@Query` results in memory (`items.isEmpty`) instead of using a to-many predicate.
 - Phase 3: Under `#if DEBUG`, Inbox cells show a temporary `ocrStatus` badge. Remove it in Phase 9.
 - Phase 3: `make project` overwrites Xcode-edited settings, so the team ID and Xcode 27 upgrade settings now live in `project.yml`. Regeneration still rewrites both `.entitlements` files and the shared scheme; revert those with `git checkout` after running it.
+- Phase 5a: Added `NoteService` (add/edit/delete annotation notes, blank bodies rejected) and `CaptureService.setTitle`/`markOpened` to core. A blank title clears it to nil.
+- Phase 5a: Capture Detail stamps `lastOpenedAt` once per visit on appear. The metadata row shows the value from before this visit ("First time" if nil); otherwise it would always read "just now".
+- Phase 5a: Capture Detail loads the image downsampled to 2400 px on the long side (not cached) and caps its height at 560 pt so long scrolling captures don't fill the screen.
+- Phase 5a: Collection chips use × with a confirmation, because removing a capture also drops its per-collection reason and there is no undo. Chips open Collection Detail (`CollectionContents`, no longer private).
+- Phase 5a: Navigation to Capture Detail is value-based (`NavigationLink(value: Capture)` + `commonplaceDestinations()` on each tab's stack). Inbox's filing sheet now uses the shared `CollectionPickerSheet`.
+- Phase 5b: Draw/move/resize math for the Clip Editor lives in core as `SelectionGeometry` (tested). The view converts with `ClipGeometry.normalizedRect(for:in:)`; neither file re-implements the letterbox math. Gesture mode (resize within 28 pt of a corner, move inside the box, otherwise draw) is fixed at drag start.
+- Phase 5b: "Save clip" waits for `createClip` (including clip OCR) behind a spinner, then dismisses. A "Clip saved" alert offers "Add note" so the why can be written right away.
+- Phase 5b: Added "Delete clip" (with confirmation) to Clip Detail. design.md doesn't list it, but without it a mistaken clip could never be removed. Deleting also drops cached clip thumbnails.
+- Phase 5b: Notes and collection-chip sections are shared components used by Capture Detail and Clip Detail. `ClipThumbnail` moved to Components. It still decodes on the main actor when the thumbnail isn't cached; revisit if strips get long.
+- Phase 5b: All pushes go through one typed path per tab (`Route` + `Navigator` + `RoutedStack`). Mixing a view-based `NavigationLink` with value links made the stack reorder (tapping a photo in a collection showed the collection again on top). "View in source" pops when the source capture is directly underneath and pushes it otherwise.
+- Phase 5b: Source Map box highlighting for "View in source" is left to Phase 6.

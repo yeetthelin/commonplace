@@ -56,6 +56,24 @@ public final class ClipService {
         return storedClip
     }
 
+    /// Sets the user-entered title. Blank input clears it.
+    public func setTitle(_ title: String?, for clip: Clip) throws {
+        try requireClip(clip)
+        let trimmed = title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        clip.title = trimmed.isEmpty ? nil : trimmed
+        try save()
+    }
+
+    /// Deletes the clip with its notes and memberships. The source capture is untouched.
+    public func deleteClip(_ clip: Clip) throws {
+        try requireClip(clip)
+        let key = clip.id.uuidString
+        context.delete(clip)
+        try save()
+        // Cached thumbnails are keyed "<id>/<size>"; drop the common sizes.
+        for size in [120, 320, 1200] { thumbnails.removeObject(forKey: "\(key)/\(size)" as NSString) }
+    }
+
     public func cropImage(capture: Capture, rect: NormalizedRect) throws -> CGImage {
         try Self.cropImage(filename: capture.imageFilename, rect: rect, using: imageStore)
     }
@@ -84,11 +102,16 @@ public final class ClipService {
         return thumbnail
     }
 
-    private nonisolated static func cropImage(filename: String, rect: NormalizedRect, using store: ImageStore) throws -> CGImage {
+    /// Full-resolution crop that can run off the main actor (decoding the source is expensive).
+    public nonisolated static func cropImage(filename: String, rect: NormalizedRect, using store: ImageStore) throws -> CGImage {
         let source = try store.loadImage(filename: filename)
         guard let pixels = rect.pixelRect(width: source.width, height: source.height),
               let cropped = source.cropping(to: pixels) else { throw ServiceError.cropFailed }
         return cropped
+    }
+
+    private func requireClip(_ clip: Clip) throws {
+        guard clip.modelContext === context, !clip.isDeleted else { throw ServiceError.unavailableClip }
     }
 
     private func save() throws {

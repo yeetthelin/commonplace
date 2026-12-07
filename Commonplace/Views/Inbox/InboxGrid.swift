@@ -12,15 +12,18 @@ struct InboxGrid: View {
         ScrollView {
             LazyVGrid(columns: columns, spacing: 2) {
                 ForEach(captures) { capture in
-                    CaptureCell(capture: capture)
-                        .contextMenu {
-                            Button("Add to collection…", systemImage: "folder.badge.plus") {
-                                onFile(capture)
-                            }
-                            Button("Delete", systemImage: "trash", role: .destructive) {
-                                onDelete(capture)
-                            }
+                    NavigationLink(value: Route.capture(capture)) {
+                        CaptureCell(capture: capture)
+                    }
+                    .buttonStyle(.plain)
+                    .contextMenu {
+                        Button("Add to collection…", systemImage: "folder.badge.plus") {
+                            onFile(capture)
                         }
+                        Button("Delete", systemImage: "trash", role: .destructive) {
+                            onDelete(capture)
+                        }
+                    }
                 }
             }
         }
