@@ -31,3 +31,4 @@ One line per judgment call.
 - Phase 5b: All pushes go through one typed path per tab (`Route` + `Navigator` + `RoutedStack`). Mixing a view-based `NavigationLink` with value links made the stack reorder (tapping a photo in a collection showed the collection again on top). "View in source" pops when the source capture is directly underneath and pushes it otherwise.
 - Phase 5b: Source Map box highlighting for "View in source" is left to Phase 6.
 - Phase 6: Source Map starts visible on each visit. A clip backlink reveals the map, scrolls to the image, and highlights its region whether navigation pops or pushes. Smaller overlaps are drawn above larger regions.
+- Phase 7: Debounce queries by 200 ms and refresh an active query after the app saves its SwiftData context, including background OCR updates. Results emphasize their first match in the title or surrounding text, and note results reuse the note editor.

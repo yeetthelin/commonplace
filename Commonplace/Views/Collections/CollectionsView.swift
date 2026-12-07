@@ -189,7 +189,7 @@ struct CollectionContents: View {
     }
 }
 
-private struct CollectionThumbnail: View {
+struct CollectionThumbnail: View {
     let item: CollectionItem
 
     var body: some View {

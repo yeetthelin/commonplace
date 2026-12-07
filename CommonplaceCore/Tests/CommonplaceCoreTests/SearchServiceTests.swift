@@ -5,6 +5,51 @@ import XCTest
 
 final class SearchServiceTests: XCTestCase {
     @MainActor
+    func testOCRSaveMakesScreenshotAndClipTextSearchable() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let context = ModelContext(try makeModelContainer(inMemory: true))
+        let store = ImageStore(directory: directory)
+        let importer = ImportService(context: context, imageStore: store, ocrMode: .deferred)
+        let capture = try importer.importImage(data: TestImages.encode(TestImages.receipt()))
+        let service = SearchService(context: context)
+        XCTAssertTrue(try service.search("receipt").isEmpty)
+
+        let ocrSave = expectation(description: "Background OCR saves the app model context")
+        let observer = NotificationCenter.default.addObserver(
+            forName: ModelContext.didSave, object: context, queue: nil
+        ) { _ in ocrSave.fulfill() }
+        do {
+            defer { NotificationCenter.default.removeObserver(observer) }
+            try await ImportService(context: context, imageStore: store).processPendingOCR()
+            await fulfillment(of: [ocrSave], timeout: 2)
+        }
+
+        let clips = ClipService(context: context, imageStore: store)
+        let clip = try await clips.createClip(
+            from: capture, rect: NormalizedRect(x: 0, y: 0, width: 1, height: 0.5)
+        )
+
+        let found = try service.search("receipt")
+        XCTAssertEqual(found.captures.map(\.id), [capture.id])
+        XCTAssertEqual(found.clips.map(\.id), [clip.id])
+        XCTAssertTrue(try service.search("second line").clips.isEmpty)
+    }
+
+    @MainActor
+    func testSnippetCentersOriginalMatchAndCollapsesOCRLineBreaks() async throws {
+        let ocr = String(repeating: "Unrelated line. ", count: 12)
+            + "Subtotal\nCAFÉ\n$5.25 " + String(repeating: "unrelated trailing text ", count: 10)
+        let snippet = try XCTUnwrap(SearchService.snippet(in: ocr, matching: " cafe "))
+        XCTAssertEqual(snippet.match, "CAFÉ")
+        XCTAssertTrue(snippet.beforeMatch.hasPrefix("…"))
+        XCTAssertTrue(snippet.beforeMatch.hasSuffix("Subtotal "))
+        XCTAssertTrue(snippet.afterMatch.hasPrefix(" $5.25 "))
+        XCTAssertTrue(snippet.afterMatch.hasSuffix("…"))
+        XCTAssertNil(SearchService.snippet(in: ocr, matching: " "))
+    }
+
+    @MainActor
     func testMatchesCaseAndDiacriticsAcrossEveryResultGroup() async throws {
         let context = ModelContext(try makeModelContainer(inMemory: true))
         let capture = Capture(
@@ -31,6 +76,8 @@ final class SearchServiceTests: XCTestCase {
         XCTAssertEqual(result.notes.map(\.id), [note.id])
         XCTAssertEqual(result.collections.map(\.id), [collection.id])
 
+        XCTAssertEqual(SearchService.snippet(for: capture, matching: "phototheque")?.match, "Photothèque")
+        XCTAssertEqual(SearchService.snippet(for: clip, matching: "cafe")?.match, "Café")
         XCTAssertEqual(try service.search("menu").captures.map(\.id), [capture.id])
         XCTAssertEqual(try service.search("phototheque").captures.map(\.id), [capture.id])
         XCTAssertEqual(try service.search("example.com/rec").captures.map(\.id), [capture.id])
