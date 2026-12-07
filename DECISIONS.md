@@ -30,3 +30,4 @@ One line per judgment call.
 - Phase 5b: Notes and collection-chip sections are shared components used by Capture Detail and Clip Detail. `ClipThumbnail` moved to Components. It still decodes on the main actor when the thumbnail isn't cached; revisit if strips get long.
 - Phase 5b: All pushes go through one typed path per tab (`Route` + `Navigator` + `RoutedStack`). Mixing a view-based `NavigationLink` with value links made the stack reorder (tapping a photo in a collection showed the collection again on top). "View in source" pops when the source capture is directly underneath and pushes it otherwise.
 - Phase 5b: Source Map box highlighting for "View in source" is left to Phase 6.
+- Phase 6: Source Map starts visible on each visit. A clip backlink reveals the map, scrolls to the image, and highlights its region whether navigation pops or pushes. Smaller overlaps are drawn above larger regions.

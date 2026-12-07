@@ -2,7 +2,7 @@ import CommonplaceCore
 import SwiftData
 import SwiftUI
 
-/// The hub for one screenshot (design.md §7.5). The Source Map overlay arrives in Phase 6.
+/// The hub for one screenshot (design.md §7.5).
 struct CaptureDetailView: View {
     let capture: Capture
     @Environment(AppServices.self) private var services
@@ -12,16 +12,38 @@ struct CaptureDetailView: View {
     @State private var didMarkOpened = false
     @State private var errorMessage: String?
     @Environment(Navigator.self) private var navigator: Navigator?
+    @State private var showsSourceMap = true
     @State private var lifting = false
     @State private var savedClip: Clip?
     @State private var notingClip: Clip?
 
     var body: some View {
+        ScrollViewReader { proxy in
+            captureContents
+                .onChange(of: navigator?.highlightedClipID, initial: true) { _, clipID in
+                    guard let clipID, capture.clips.contains(where: { $0.id == clipID }) else { return }
+                    showsSourceMap = true
+                    proxy.scrollTo(capture.id, anchor: .top)
+                }
+        }
+    }
+
+    private var captureContents: some View {
         List {
             Section {
-                CaptureImageView(capture: capture)
-                    .listRowInsets(EdgeInsets())
-                    .listRowBackground(Color.clear)
+                CaptureImageView(
+                    capture: capture,
+                    showsSourceMap: showsSourceMap,
+                    highlightedClipID: navigator?.highlightedClipID,
+                    onOpenClip: { navigator?.open(.clip($0)) }
+                )
+                .id(capture.id)
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+
+                if !capture.clips.isEmpty {
+                    Toggle("Source Map", isOn: $showsSourceMap)
+                }
             }
             Section("Title") {
                 TextField("Add a title", text: $titleDraft)
@@ -118,7 +140,7 @@ private struct CaptureDetailPreview: View {
     @Query(sort: \Capture.importedAt) private var captures: [Capture]
 
     var body: some View {
-        NavigationStack {
+        RoutedStack {
             if let capture = captures.first {
                 CaptureDetailView(capture: capture)
             }

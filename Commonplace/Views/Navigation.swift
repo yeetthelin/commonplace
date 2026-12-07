@@ -12,13 +12,18 @@ enum Route: Hashable {
 /// One tab's navigation path, shared with its screens through the environment.
 @Observable
 final class Navigator {
-    var path: [Route] = []
+    private(set) var highlightedClipID: UUID?
+    var path: [Route] = [] {
+        didSet {
+            if path != oldValue { highlightedClipID = nil }
+        }
+    }
 
     func open(_ route: Route) {
         path.append(route)
     }
 
-    /// "View in source": pop back when the source capture is directly underneath, otherwise push it.
+    /// Return to the source and highlight the clip on its Source Map.
     func showSource(of clip: Clip) {
         guard let capture = clip.capture else { return }
         if path.count >= 2, path[path.count - 2] == .capture(capture) {
@@ -26,6 +31,7 @@ final class Navigator {
         } else {
             path.append(.capture(capture))
         }
+        highlightedClipID = clip.id
     }
 }
 

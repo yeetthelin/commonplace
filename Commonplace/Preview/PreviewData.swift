@@ -39,6 +39,15 @@ enum PreviewData {
         try services.collections.addStandaloneNote(body: "Keep these for reimbursement.", to: filed)
         if let receipt = OrderingService.orderedItems(in: filed).first {
             try services.collections.setReason("Work expense", for: receipt)
+            if let capture = receipt.capture {
+                for (title, y) in [("Oat latte", 0.35), ("Total", 0.395)] {
+                    let rect = NormalizedRect(x: 0.05, y: y, width: 0.68, height: 0.045)
+                    let clip = Clip(capture: capture, rect: rect)
+                    clip.title = title
+                    context.insert(clip)
+                }
+                try context.save()
+            }
         }
     }
 
