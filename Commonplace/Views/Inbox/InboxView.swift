@@ -21,7 +21,7 @@ struct InboxView: View {
     }
 
     var body: some View {
-        RoutedStack {
+        RoutedStack(acceptsDeepLinks: true) {
             Group {
                 if inboxCaptures.isEmpty && !isImporting {
                     emptyState

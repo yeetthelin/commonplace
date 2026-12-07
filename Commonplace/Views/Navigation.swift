@@ -35,10 +35,19 @@ final class Navigator {
     }
 }
 
+/// Captures requested by `commonplace://` URLs, waiting for the stack that accepts deep links to show them.
+@Observable
+final class DeepLinkRouter {
+    var pendingCapture: Capture?
+}
+
 /// A NavigationStack bound to its own Navigator, with the shared destinations registered.
 struct RoutedStack<Root: View>: View {
-    @State private var navigator = Navigator()
+    /// Only one stack (Inbox) takes deep links: it replaces its path with the requested capture.
+    var acceptsDeepLinks = false
     @ViewBuilder let root: () -> Root
+    @State private var navigator = Navigator()
+    @Environment(DeepLinkRouter.self) private var deepLinks: DeepLinkRouter?
 
     var body: some View {
         NavigationStack(path: $navigator.path) {
@@ -52,5 +61,10 @@ struct RoutedStack<Root: View>: View {
                 }
         }
         .environment(navigator)
+        .onChange(of: deepLinks?.pendingCapture?.id, initial: true) {
+            guard acceptsDeepLinks, let deepLinks, let capture = deepLinks.pendingCapture else { return }
+            deepLinks.pendingCapture = nil
+            navigator.path = [.capture(capture)]
+        }
     }
 }

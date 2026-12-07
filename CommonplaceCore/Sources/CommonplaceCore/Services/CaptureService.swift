@@ -32,6 +32,29 @@ public struct CaptureService {
         try save()
     }
 
+    public func capture(withID id: UUID) throws -> Capture? {
+        var descriptor = FetchDescriptor<Capture>(predicate: #Predicate { $0.id == id })
+        descriptor.fetchLimit = 1
+        return try context.fetch(descriptor).first
+    }
+
+    /// Asks the app to open the Clip Editor the next time this capture is shown (share extension hand-off).
+    public func requestClipOnOpen(_ capture: Capture) throws {
+        try requireCapture(capture)
+        guard !capture.wantsClipOnOpen else { return }
+        capture.wantsClipOnOpen = true
+        try save()
+    }
+
+    /// Clears a pending Clip Editor request. Returns true if there was one, so the caller presents it once.
+    public func consumeClipRequest(_ capture: Capture) throws -> Bool {
+        try requireCapture(capture)
+        guard capture.wantsClipOnOpen else { return false }
+        capture.wantsClipOnOpen = false
+        try save()
+        return true
+    }
+
     /// Deletes the capture with its clips, notes, and memberships, then removes its image files.
     /// Files are removed only after the delete is saved, so a failed save never loses an image.
     public func deleteCapture(_ capture: Capture) throws {

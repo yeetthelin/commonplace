@@ -97,6 +97,15 @@ struct CaptureDetailView: View {
             if !focused { saveTitle() }
         }
         .onAppear(perform: markOpened)
+        // Set by the share extension's "Lift a detail" (or a lift URL): open the Clip Editor once.
+        .onChange(of: capture.wantsClipOnOpen, initial: true) { _, wants in
+            guard wants, !capture.isDeleted else { return }
+            do {
+                if try services.captureService.consumeClipRequest(capture) { lifting = true }
+            } catch {
+                errorMessage = "The Clip Editor request couldn't be cleared."
+            }
+        }
         .onDisappear(perform: saveTitle)
         .alert(
             "Couldn't Save Changes",
