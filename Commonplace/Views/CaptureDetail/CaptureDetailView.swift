@@ -94,7 +94,7 @@ struct CaptureDetailView: View {
                 filedCollectionName = nil
                 // Lifting from a collection keeps the new detail in that same collection.
                 if let path = navigator?.path, path.count >= 2,
-                   case .collection(let collection) = path[path.count - 2],
+                   let collection = path[path.count - 2].collectionContext,
                    capture.items.contains(where: { $0.collection?.id == collection.id }) {
                     do {
                         try services.collections.addItem(.clip($0), to: collection)

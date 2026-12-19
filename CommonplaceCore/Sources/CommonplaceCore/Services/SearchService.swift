@@ -26,10 +26,26 @@ public struct SearchService {
         self.context = context
     }
 
-    public func search(_ query: String) throws -> SearchResults {
+    public func search(_ query: String, in collection: Collection? = nil) throws -> SearchResults {
         let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else {
             return SearchResults(captures: [], clips: [], notes: [], collections: [])
+        }
+
+        if let collection {
+            let captures = collection.items.compactMap(\.capture)
+            let clips = collection.items.compactMap(\.clip)
+            let notes = collection.notes + collection.items.compactMap(\.note)
+                + captures.flatMap(\.notes) + clips.flatMap(\.notes)
+            return SearchResults(
+                captures: captures.sorted { $0.importedAt > $1.importedAt }
+                    .filter { Self.firstMatch(in: Self.fields(of: $0), query: query) != nil },
+                clips: clips.sorted { $0.createdAt > $1.createdAt }
+                    .filter { Self.firstMatch(in: Self.fields(of: $0), query: query) != nil },
+                notes: notes.sorted { $0.createdAt > $1.createdAt }
+                    .filter { Self.firstMatch(in: [$0.body], query: query) != nil },
+                collections: []
+            )
         }
 
         return try SearchResults(

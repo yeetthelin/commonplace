@@ -174,6 +174,9 @@ struct CollectionContents: View {
         .environment(\.editMode, $editMode)
         .navigationTitle(collection.name)
         .toolbar {
+            NavigationLink(value: Route.collectionSearch(collection)) {
+                Label("Search collection", systemImage: "magnifyingglass")
+            }
             Button(editMode.isEditing ? "Done" : "Edit") {
                 editMode = editMode.isEditing ? .inactive : .active
             }

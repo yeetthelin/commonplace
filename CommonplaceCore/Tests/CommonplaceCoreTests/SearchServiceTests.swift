@@ -37,6 +37,54 @@ final class SearchServiceTests: XCTestCase {
     }
 
     @MainActor
+    func testCollectionSearchIncludesOnlyFiledItemsAndTheirNotes() throws {
+        let context = ModelContext(try makeModelContainer(inMemory: true))
+        let collections = CollectionService(context: context)
+        let notes = NoteService(context: context)
+        let gifts = try collections.createCollection(name: "Café gifts")
+        let archive = try collections.createCollection(name: "Archive")
+        let source = Capture(imageFilename: "source.png", thumbFilename: "source.jpg", pixelWidth: 100, pixelHeight: 100)
+        source.ocrText = "CAFÉ original screenshot"
+        let other = Capture(imageFilename: "other.png", thumbFilename: "other.jpg", pixelWidth: 100, pixelHeight: 100)
+        other.ocrText = "CAFÉ receipt"
+        let region = NormalizedRect(x: 0, y: 0, width: 0.5, height: 0.5)
+        let clip = Clip(capture: source, rect: region)
+        clip.ocrText = "Café gift"
+        let sibling = Clip(capture: source, rect: region)
+        sibling.ocrText = "Café unrelated detail"
+        context.insert(source)
+        context.insert(other)
+        context.insert(clip)
+        context.insert(sibling)
+        try context.save()
+
+        let membership = try collections.addItem(.clip(clip), to: gifts)
+        try collections.addItem(.clip(clip), to: archive)
+        try collections.addItem(.capture(source), to: archive)
+        try collections.addItem(.capture(other), to: gifts)
+        let clipNote = try notes.addNote(body: "Cafe clip annotation", to: .clip(clip))
+        let captureNote = try notes.addNote(body: "Cafe receipt annotation", to: .capture(other))
+        let collectionNote = try notes.addNote(body: "Cafe collection annotation", to: .collection(gifts))
+        let standalone = try collections.addStandaloneNote(body: "Cafe standalone note", to: gifts)
+        try notes.addNote(body: "Cafe unrelated source annotation", to: .capture(source))
+        try notes.addNote(body: "Cafe unrelated clip annotation", to: .clip(sibling))
+
+        let service = SearchService(context: context)
+        let scoped = try service.search("  cafe  ", in: gifts)
+        XCTAssertEqual(scoped.captures.map(\.id), [other.id])
+        XCTAssertEqual(scoped.clips.map(\.id), [clip.id])
+        XCTAssertEqual(Set(scoped.notes.map(\.id)), Set([clipNote.id, captureNote.id, collectionNote.id, standalone.id]))
+        XCTAssertTrue(scoped.collections.isEmpty)
+        XCTAssertTrue(try service.search(" ", in: gifts).isEmpty)
+        XCTAssertTrue(try service.search("original screenshot", in: gifts).isEmpty)
+
+        try collections.removeItem(membership)
+        XCTAssertTrue(try service.search("cafe", in: gifts).clips.isEmpty)
+        XCTAssertEqual(try service.search("cafe", in: archive).clips.map(\.id), [clip.id])
+        XCTAssertEqual(Set(try service.search("cafe").clips.map(\.id)), Set([clip.id, sibling.id]))
+    }
+
+    @MainActor
     func testSnippetCentersOriginalMatchAndCollapsesOCRLineBreaks() async throws {
         let ocr = String(repeating: "Unrelated line. ", count: 12)
             + "Subtotal\nCAFÉ\n$5.25 " + String(repeating: "unrelated trailing text ", count: 10)
