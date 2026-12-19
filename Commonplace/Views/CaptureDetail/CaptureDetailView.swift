@@ -92,13 +92,31 @@ struct CaptureDetailView: View {
                 showsSourceMap = true
                 savedClip = $0
                 filedCollectionName = nil
+                // Lifting from a collection keeps the new detail in that same collection.
+                if let path = navigator?.path, path.count >= 2,
+                   case .collection(let collection) = path[path.count - 2],
+                   capture.items.contains(where: { $0.collection?.id == collection.id }) {
+                    do {
+                        try services.collections.addItem(.clip($0), to: collection)
+                        filedCollectionName = collection.name
+                    } catch {
+                        errorMessage = "The clip was saved but couldn’t be added to the collection."
+                    }
+                }
             }
         }
         .safeAreaInset(edge: .bottom) {
             if let clip = savedClip {
                 VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 12) {
-                    filingPreview(clip)
+                    Button {
+                        savedClip = nil
+                        navigator?.open(.clip(clip))
+                    } label: {
+                        filingPreview(clip)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Open saved clip")
                     VStack(alignment: .leading) {
                         Text("Clip saved").font(.headline)
                         Text(filedCollectionName.map { "Added to \($0)" } ?? "Saved with \(capture.title ?? "the original screenshot")")
@@ -163,7 +181,7 @@ struct CaptureDetailView: View {
 
     @ViewBuilder
     private func clipSaveActions(_ clip: Clip) -> some View {
-        Button("Add to collection", systemImage: "square.stack.badge.plus") { filingClip = clip }
+        Button(filedCollectionName == nil ? "Add to collection" : "Add to another", systemImage: "square.stack.badge.plus") { filingClip = clip }
             .buttonStyle(.borderedProminent)
         Button("Add note") { notingClip = clip }
             .buttonStyle(.bordered)
