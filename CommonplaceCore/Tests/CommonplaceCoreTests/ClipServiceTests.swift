@@ -26,7 +26,7 @@ final class ClipServiceTests: XCTestCase {
         XCTAssertEqual(capture.clips.map(\.id), [clip.id])
         XCTAssertEqual(clip.capture?.id, capture.id)
 
-        let cropped = try service.cropImage(capture: capture, rect: clip.rect)
+        let cropped = try ClipService.cropImage(filename: capture.imageFilename, rect: clip.rect, using: imageStore)
         XCTAssertEqual(cropped.width, 800)
         XCTAssertEqual(cropped.height, 160)
         let thumbnail = try service.thumbnail(for: clip, maxPixelSize: 200)

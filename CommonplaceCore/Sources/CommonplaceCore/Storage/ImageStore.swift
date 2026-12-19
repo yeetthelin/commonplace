@@ -30,16 +30,7 @@ public struct ImageStore: Sendable {
 
         let info = try imageInfo(source)
         let thumbnail = try transformedImage(source, maxPixelSize: 600)
-        let thumbnailData = NSMutableData()
-        guard let destination = CGImageDestinationCreateWithData(
-            thumbnailData, UTType.jpeg.identifier as CFString, 1, nil
-        ) else {
-            throw StorageError.thumbnailEncodingFailed
-        }
-        CGImageDestinationAddImage(destination, thumbnail, [
-            kCGImageDestinationLossyCompressionQuality: 0.85
-        ] as CFDictionary)
-        guard CGImageDestinationFinalize(destination) else {
+        guard let thumbnailData = thumbnail.jpegData(quality: 0.85) else {
             throw StorageError.thumbnailEncodingFailed
         }
 
@@ -51,7 +42,7 @@ public struct ImageStore: Sendable {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try data.write(to: imageURL, options: .atomic)
         do {
-            try (thumbnailData as Data).write(to: thumbURL, options: .atomic)
+            try thumbnailData.write(to: thumbURL, options: .atomic)
         } catch {
             try? FileManager.default.removeItem(at: imageURL)
             throw error

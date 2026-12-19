@@ -11,6 +11,19 @@ extension View {
         scrollContentBackground(.hidden)
             .background(LibraryPalette.paper.ignoresSafeArea())
     }
+
+    /// An OK alert shown while `message` is set; dismissing it clears the message.
+    func errorAlert(_ title: LocalizedStringKey, message: Binding<String?>) -> some View {
+        alert(
+            title,
+            isPresented: Binding(get: { message.wrappedValue != nil }, set: { if !$0 { message.wrappedValue = nil } }),
+            presenting: message.wrappedValue
+        ) { _ in
+            Button("OK", role: .cancel) {}
+        } message: { text in
+            Text(text)
+        }
+    }
 }
 
 /// Every pushable screen. Each tab drives its stack with a typed path of these, so

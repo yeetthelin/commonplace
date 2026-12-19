@@ -19,7 +19,7 @@ final class MapExporterTests: XCTestCase {
         XCTAssertFalse(html.contains("</script><b>"))
         XCTAssertTrue(html.contains("<title>A &amp; &lt;B&gt; · Commonplace map</title>"))
         XCTAssertFalse(html.contains("{{DATA}}"))
-        XCTAssertEqual(try MapHTML.extractDocument(fromHTML: html), document)
+        XCTAssertEqual(try embeddedDocument(in: html), document)
     }
 
     @MainActor
@@ -64,7 +64,7 @@ final class MapExporterTests: XCTestCase {
         let exporter = MapExporter(imageStore: fixture.imageStore)
         let html = String(decoding: try await exporter.export(fixture.collection), as: UTF8.self)
 
-        let document = try MapHTML.extractDocument(fromHTML: html)
+        let document = try embeddedDocument(in: html)
         let images = try embeddedImages(in: html)
         let keys = Set(document.photos.compactMap(\.imageKey) + document.clips.compactMap(\.imageKey))
         XCTAssertEqual(Set(images.keys), keys)
@@ -90,7 +90,7 @@ final class MapExporterTests: XCTestCase {
             decoding: try await MapExporter(imageStore: ImageStore(directory: directory)).export(collection),
             as: UTF8.self
         )
-        let document = try MapHTML.extractDocument(fromHTML: html)
+        let document = try embeddedDocument(in: html)
         XCTAssertTrue(document.photos.isEmpty && document.clips.isEmpty && document.notes.isEmpty)
         XCTAssertTrue(try embeddedImages(in: html).isEmpty)
     }
@@ -101,12 +101,20 @@ final class MapExporterTests: XCTestCase {
         XCTAssertEqual(MapExporter.filename(for: "   "), "Collection.commonplace.html")
     }
 
+    private func embeddedDocument(in html: String) throws -> MapDocument {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try decoder.decode(MapDocument.self, from: embeddedJSON(id: "cp-data", in: html))
+    }
+
     private func embeddedImages(in html: String) throws -> [String: String] {
-        let open = #"<script type="application/json" id="cp-images">"#
-        let start = try XCTUnwrap(html.range(of: open))
+        try JSONDecoder().decode([String: String].self, from: embeddedJSON(id: "cp-images", in: html))
+    }
+
+    private func embeddedJSON(id: String, in html: String) throws -> Data {
+        let start = try XCTUnwrap(html.range(of: #"<script type="application/json" id="\#(id)">"#))
         let end = try XCTUnwrap(html.range(of: "</script>", range: start.upperBound..<html.endIndex))
-        let json = Data(html[start.upperBound..<end.lowerBound].utf8)
-        return try XCTUnwrap(JSONSerialization.jsonObject(with: json) as? [String: String])
+        return Data(html[start.upperBound..<end.lowerBound].utf8)
     }
 }
 

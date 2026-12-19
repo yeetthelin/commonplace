@@ -31,14 +31,13 @@ public final class ImportService {
 
     @discardableResult
     public func importImage(
-        data: Data, sourceApp: String? = nil, sourceURL: URL? = nil, collection: Collection? = nil,
-        capturedAt: Date? = nil
+        data: Data, sourceApp: String? = nil, sourceURL: URL? = nil, collection: Collection? = nil
     ) throws -> Capture {
         let files = try imageStore.save(data: data)
         let capture = Capture(
             imageFilename: files.imageFilename, thumbFilename: files.thumbFilename,
             pixelWidth: files.width, pixelHeight: files.height,
-            capturedAt: capturedAt ?? imageStore.capturedAt(from: data),
+            capturedAt: imageStore.capturedAt(from: data),
             sourceApp: sourceApp, sourceURL: sourceURL
         )
 
@@ -47,7 +46,7 @@ public final class ImportService {
             if let collection {
                 _ = try CollectionService(context: context).insertItem(.capture(capture), into: collection)
             }
-            try save()
+            try context.saveOrRollback()
         } catch {
             if capture.modelContext === context {
                 context.delete(capture)
@@ -104,7 +103,7 @@ public final class ImportService {
     }
 
     private func recognizeCapture(_ id: UUID, retryFailures: Bool) async throws {
-        guard let capture = try findCapture(id) else { return }
+        guard let capture = try context.capture(withID: id) else { return }
         let isRetry = capture.ocrStatus == .failed
         if isRetry {
             guard retryFailures, !capture.ocrRetryAttempted else { return }
@@ -120,7 +119,7 @@ public final class ImportService {
             return try await ocrService.recognizeText(in: image)
         }.result
 
-        guard let stored = try findCapture(id), stored.imageFilename == filename, stored.ocrStatus != .done else {
+        guard let stored = try context.capture(withID: id), stored.imageFilename == filename, stored.ocrStatus != .done else {
             return
         }
 
@@ -134,21 +133,6 @@ public final class ImportService {
         case .failure:
             stored.ocrStatus = .failed
         }
-        try save()
-    }
-
-    private func findCapture(_ id: UUID) throws -> Capture? {
-        var descriptor = FetchDescriptor<Capture>(predicate: #Predicate { $0.id == id })
-        descriptor.fetchLimit = 1
-        return try context.fetch(descriptor).first
-    }
-
-    private func save() throws {
-        do {
-            try context.save()
-        } catch {
-            context.rollback()
-            throw error
-        }
+        try context.saveOrRollback()
     }
 }

@@ -70,15 +70,7 @@ struct ClipDetailView: View {
         } message: {
             Text("Its notes and collection memberships are deleted too.")
         }
-        .alert(
-            "Couldn't Save Changes",
-            isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } }),
-            presenting: errorMessage
-        ) { _ in
-            Button("OK", role: .cancel) {}
-        } message: { message in
-            Text(message)
-        }
+        .errorAlert("Couldn't Save Changes", message: $errorMessage)
     }
 
     private func saveTitle() {

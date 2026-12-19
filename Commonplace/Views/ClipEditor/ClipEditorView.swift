@@ -19,7 +19,7 @@ struct ClipEditorView: View {
 
     private var canSave: Bool {
         guard let selection, !isSaving else { return false }
-        return selection.width >= 0.02 && selection.height >= 0.02
+        return selection.meetsMinimumSize
     }
 
     var body: some View {
@@ -63,15 +63,7 @@ struct ClipEditorView: View {
             .task(id: capture.imageFilename) {
                 image = await DisplayImage.load(filename: capture.imageFilename, store: services.imageStore)
             }
-            .alert(
-                "Couldn't Save Clip",
-                isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } }),
-                presenting: errorMessage
-            ) { _ in
-                Button("OK", role: .cancel) {}
-            } message: { message in
-                Text(message)
-            }
+            .errorAlert("Couldn't Save Clip", message: $errorMessage)
         }
     }
 

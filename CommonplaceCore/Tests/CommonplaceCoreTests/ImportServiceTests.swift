@@ -17,11 +17,10 @@ final class ImportServiceTests: XCTestCase {
         let service = ImportService(context: context, imageStore: imageStore, ocrService: recognizer)
         let collection = try CollectionService(context: context).createCollection(name: "Receipts")
         let sourceURL = try XCTUnwrap(URL(string: "https://example.com/receipt"))
-        let capturedAt = Date(timeIntervalSince1970: 1_700_000_000)
 
         let capture = try service.importImage(
             data: TestImages.encode(TestImages.receipt()), sourceApp: "Photos",
-            sourceURL: sourceURL, collection: collection, capturedAt: capturedAt
+            sourceURL: sourceURL, collection: collection
         )
         await recognizer.waitUntilStarted()
 
@@ -31,7 +30,6 @@ final class ImportServiceTests: XCTestCase {
         XCTAssertEqual(stored.ocrStatus, .pending)
         XCTAssertEqual(stored.ocrText, "")
         XCTAssertEqual(stored.items.first?.collection?.id, collection.id)
-        XCTAssertEqual(stored.capturedAt, capturedAt)
         XCTAssertEqual(stored.sourceURL, sourceURL)
         XCTAssertEqual(stored.sourceApp, "Photos")
         XCTAssertEqual(stored.pixelWidth, 800)

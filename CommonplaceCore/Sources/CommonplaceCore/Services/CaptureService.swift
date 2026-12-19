@@ -22,20 +22,18 @@ public struct CaptureService {
         try requireCapture(capture)
         let trimmed = title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         capture.title = trimmed.isEmpty ? nil : trimmed
-        try save()
+        try context.saveOrRollback()
     }
 
     /// Records that Capture Detail was opened (design.md §7.5).
     public func markOpened(_ capture: Capture, at date: Date = .now) throws {
         try requireCapture(capture)
         capture.lastOpenedAt = date
-        try save()
+        try context.saveOrRollback()
     }
 
     public func capture(withID id: UUID) throws -> Capture? {
-        var descriptor = FetchDescriptor<Capture>(predicate: #Predicate { $0.id == id })
-        descriptor.fetchLimit = 1
-        return try context.fetch(descriptor).first
+        try context.capture(withID: id)
     }
 
     /// Asks the app to open the Clip Editor the next time this capture is shown (share extension hand-off).
@@ -43,7 +41,7 @@ public struct CaptureService {
         try requireCapture(capture)
         guard !capture.wantsClipOnOpen else { return }
         capture.wantsClipOnOpen = true
-        try save()
+        try context.saveOrRollback()
     }
 
     /// Clears a pending Clip Editor request. Returns true if there was one, so the caller presents it once.
@@ -51,7 +49,7 @@ public struct CaptureService {
         try requireCapture(capture)
         guard capture.wantsClipOnOpen else { return false }
         capture.wantsClipOnOpen = false
-        try save()
+        try context.saveOrRollback()
         return true
     }
 
@@ -63,7 +61,7 @@ public struct CaptureService {
         let thumbFilename = capture.thumbFilename
 
         context.delete(capture)
-        try save()
+        try context.saveOrRollback()
 
         do {
             try imageStore.delete(imageFilename: imageFilename, thumbFilename: thumbFilename)
@@ -75,15 +73,6 @@ public struct CaptureService {
     private func requireCapture(_ capture: Capture) throws {
         guard capture.modelContext === context, !capture.isDeleted else {
             throw ServiceError.unavailableCapture
-        }
-    }
-
-    private func save() throws {
-        do {
-            try context.save()
-        } catch {
-            context.rollback()
-            throw error
         }
     }
 }

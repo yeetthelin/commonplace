@@ -25,20 +25,20 @@ public struct NoteService {
         }
         let note = Note(body: try validated(body), parent: parent)
         context.insert(note)
-        try save()
+        try context.saveOrRollback()
         return note
     }
 
     public func updateNote(_ note: Note, body: String) throws {
         try requireModel(note)
         note.body = try validated(body)
-        try save()
+        try context.saveOrRollback()
     }
 
     public func deleteNote(_ note: Note) throws {
         try requireModel(note)
         context.delete(note)
-        try save()
+        try context.saveOrRollback()
     }
 
     private func validated(_ body: String) throws -> String {
@@ -50,15 +50,6 @@ public struct NoteService {
     private func requireModel(_ model: some PersistentModel) throws {
         guard model.modelContext === context, !model.isDeleted else {
             throw ServiceError.unavailableModel
-        }
-    }
-
-    private func save() throws {
-        do {
-            try context.save()
-        } catch {
-            context.rollback()
-            throw error
         }
     }
 }

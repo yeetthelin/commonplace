@@ -4,10 +4,7 @@ import Foundation
 public enum MapHTML {
     public enum MapError: Error, Equatable {
         case templateMissing
-        case dataMissing
     }
-
-    static let dataOpenTag = #"<script type="application/json" id="cp-data">"#
 
     /// `images` maps image keys to JPEG bytes.
     public static func render(document: MapDocument, images: [String: Data]) throws -> String {
@@ -21,22 +18,6 @@ public enum MapHTML {
             "DATA": try scriptSafeJSON(document),
             "IMAGES": try scriptSafeJSON(encodedImages)
         ])
-    }
-
-    /// Reads the embedded document back out of a rendered page (used by tests).
-    static func extractDocument(fromHTML html: String) throws -> MapDocument {
-        guard let start = html.range(of: dataOpenTag),
-              let end = html.range(of: "</script>", range: start.upperBound..<html.endIndex) else {
-            throw MapError.dataMissing
-        }
-        let json = Data(html[start.upperBound..<end.lowerBound].utf8)
-        return try decoder.decode(MapDocument.self, from: json)
-    }
-
-    static var decoder: JSONDecoder {
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        return decoder
     }
 
     /// JSON that can sit inside a `<script>` element: `<` is escaped so text can never close the tag.

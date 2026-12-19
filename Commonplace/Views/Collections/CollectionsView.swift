@@ -149,7 +149,7 @@ struct CollectionContents: View {
     @State private var adding = false
     @State private var writing = false
     @State private var reasonItem: CollectionItem?
-    @State private var note: Note?
+    @State private var editingNote: Note?
     @State private var draft = ""
     @State private var failed = false
     @State private var editMode: EditMode = .inactive
@@ -157,7 +157,7 @@ struct CollectionContents: View {
 
     var body: some View {
         let items = OrderingService.orderedItems(in: collection)
-        withEditors(Group {
+        Group {
             if editMode.isEditing {
                 editingList(items)
             } else {
@@ -173,15 +173,32 @@ struct CollectionContents: View {
             ExportMapButton(collection: collection)
             Menu("Add", systemImage: "plus") {
                 Button("Add existing") { adding = true }
-                Button("New note") {
-                    note = nil
-                    draft = ""
-                    writing = true
-                }
+                Button("New note") { writing = true }
             }
         }
         .sheet(isPresented: $adding) { ExistingItemPicker(collection: collection) }
-        )
+        .sheet(isPresented: $writing) {
+            NoteEditorSheet(title: "New note") { body in
+                let body = body.trimmingCharacters(in: .whitespacesAndNewlines)
+                perform { try services.collections.addStandaloneNote(body: body, to: collection) }
+            }
+        }
+        .sheet(item: $editingNote) { note in
+            NoteEditorSheet(title: "Edit note", text: note.body) { body in
+                perform { try services.notes.updateNote(note, body: body) }
+            }
+        }
+        .alert("Edit reason", isPresented: Binding(
+            get: { reasonItem != nil }, set: { if !$0 { reasonItem = nil } }
+        ), presenting: reasonItem) { item in
+            TextField("Why is this in the collection?", text: $draft)
+            Button("Cancel", role: .cancel) {}
+            Button("Save") {
+                let value = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+                perform { try services.collections.setReason(value.isEmpty ? nil : value, for: item) }
+            }
+        }
+        .alert("Couldn't Save Changes", isPresented: $failed) { Button("OK", role: .cancel) {} }
     }
 
     private func board(_ items: [CollectionItem]) -> some View {
@@ -238,15 +255,11 @@ struct CollectionContents: View {
         .accessibilityElement(children: .combine)
     }
 
-    private func noteTile(_ existing: Note) -> some View {
-        Button {
-            note = existing
-            draft = existing.body
-            writing = true
-        } label: {
+    private func noteTile(_ note: Note) -> some View {
+        Button { editingNote = note } label: {
             VStack(alignment: .leading, spacing: 9) {
                 Label("Note", systemImage: "note.text").font(.caption.weight(.medium)).foregroundStyle(.secondary)
-                Text(existing.body).font(.body).lineLimit(6)
+                Text(note.body).font(.body).lineLimit(6)
                     .multilineTextAlignment(.leading)
             }
             .padding(14)
@@ -269,13 +282,7 @@ struct CollectionContents: View {
                     } else {
                         row(for: item)
                             .contentShape(Rectangle())
-                            .onTapGesture {
-                                if let existing = item.note {
-                                    note = existing
-                                    draft = existing.body
-                                    writing = true
-                                }
-                            }
+                            .onTapGesture { editingNote = item.note }
                     }
                 }
                 .contextMenu {
@@ -294,43 +301,6 @@ struct CollectionContents: View {
                 }
             }
         }
-    }
-
-    private func withEditors<Content: View>(_ content: Content) -> some View {
-        content.sheet(isPresented: $writing) {
-            NavigationStack {
-                TextEditor(text: $draft).padding()
-                    .libraryBackground()
-                    .navigationTitle(note == nil ? "New note" : "Edit note")
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button("Cancel") { writing = false }
-                        }
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("Save") {
-                                let body = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-                                writing = false
-                                perform {
-                                    if let note { try services.collections.updateNote(note, body: body) }
-                                    else { try services.collections.addStandaloneNote(body: body, to: collection) }
-                                }
-                            }
-                            .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                        }
-                    }
-            }
-        }
-        .alert("Edit reason", isPresented: Binding(
-            get: { reasonItem != nil }, set: { if !$0 { reasonItem = nil } }
-        ), presenting: reasonItem) { item in
-            TextField("Why is this in the collection?", text: $draft)
-            Button("Cancel", role: .cancel) {}
-            Button("Save") {
-                let value = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-                perform { try services.collections.setReason(value.isEmpty ? nil : value, for: item) }
-            }
-        }
-        .alert("Couldn't Save Changes", isPresented: $failed) { Button("OK", role: .cancel) {} }
     }
 
     private func row(for item: CollectionItem) -> some View {

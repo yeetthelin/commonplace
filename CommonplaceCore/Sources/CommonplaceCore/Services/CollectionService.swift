@@ -19,20 +19,20 @@ public struct CollectionService {
     public func createCollection(name: String) throws -> Collection {
         let collection = Collection(name: name)
         context.insert(collection)
-        try save()
+        try context.saveOrRollback()
         return collection
     }
 
     public func renameCollection(_ collection: Collection, to name: String) throws {
         try requireModel(collection)
         collection.name = name
-        try save()
+        try context.saveOrRollback()
     }
 
     public func deleteCollection(_ collection: Collection) throws {
         try requireModel(collection)
         context.delete(collection)
-        try save()
+        try context.saveOrRollback()
     }
 
     @discardableResult
@@ -45,34 +45,28 @@ public struct CollectionService {
         case .note(let note): try requireModel(note)
         }
         let item = try insertItem(target, into: collection, reason: reason)
-        try save()
+        try context.saveOrRollback()
         return item
     }
 
     @discardableResult
-    public func addStandaloneNote(body: String, to collection: Collection, reason: String? = nil) throws -> Note {
+    public func addStandaloneNote(body: String, to collection: Collection) throws -> Note {
         let note = Note(body: body)
-        _ = try insertItem(.note(note), into: collection, reason: reason)
-        try save()
+        _ = try insertItem(.note(note), into: collection)
+        try context.saveOrRollback()
         return note
     }
 
     public func removeItem(_ item: CollectionItem) throws {
         try requireModel(item)
         context.delete(item)
-        try save()
-    }
-
-    public func updateNote(_ note: Note, body: String) throws {
-        try requireModel(note)
-        note.body = body
-        try save()
+        try context.saveOrRollback()
     }
 
     public func setReason(_ reason: String?, for item: CollectionItem) throws {
         try requireModel(item)
         item.reason = reason
-        try save()
+        try context.saveOrRollback()
     }
 
     public func moveItems(in collection: Collection, fromOffsets offsets: IndexSet, toOffset destination: Int) throws {
@@ -80,7 +74,7 @@ public struct CollectionService {
         try OrderingService.move(
             OrderingService.orderedItems(in: collection), fromOffsets: offsets, toOffset: destination
         )
-        try save()
+        try context.saveOrRollback()
     }
 
     /// Used by import to save the capture and its membership in a single transaction.
@@ -108,15 +102,6 @@ public struct CollectionService {
     private func requireModel(_ model: some PersistentModel) throws {
         guard model.modelContext === context, !model.isDeleted else {
             throw ServiceError.unavailableModel
-        }
-    }
-
-    private func save() throws {
-        do {
-            try context.save()
-        } catch {
-            context.rollback()
-            throw error
         }
     }
 }

@@ -1,8 +1,5 @@
-import CoreGraphics
 import Foundation
-import ImageIO
 import OSLog
-import UniformTypeIdentifiers
 
 /// Builds the one-way desktop Collection Map for a collection (design.md §14).
 @MainActor
@@ -153,39 +150,16 @@ public struct MapExporter {
                 switch job {
                 case .photo(let key, let filename):
                     if let image = try? store.loadImage(filename: filename, maxPixelSize: photoPixelSize) {
-                        images[key] = jpeg(image)
+                        images[key] = image.jpegData(quality: 0.8)
                     }
                 case .clip(let key, let filename, let rect):
                     if let crop = try? ClipService.cropImage(filename: filename, rect: rect, using: store),
-                       let small = downscaled(crop, maxPixelSize: clipPixelSize) {
-                        images[key] = jpeg(small)
+                       let small = crop.downscaled(maxPixelSize: clipPixelSize, opaque: true) {
+                        images[key] = small.jpegData(quality: 0.8)
                     }
                 }
             }
         }
         return images
-    }
-
-    private nonisolated static func downscaled(_ image: CGImage, maxPixelSize: Int) -> CGImage? {
-        let scale = min(1, Double(maxPixelSize) / Double(max(image.width, image.height)))
-        let width = max(1, Int((Double(image.width) * scale).rounded()))
-        let height = max(1, Int((Double(image.height) * scale).rounded()))
-        guard let canvas = CGContext(
-            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
-            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
-        ) else { return nil }
-        canvas.setFillColor(CGColor(gray: 1, alpha: 1))
-        canvas.fill(CGRect(x: 0, y: 0, width: width, height: height))
-        canvas.interpolationQuality = .high
-        canvas.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-        return canvas.makeImage()
-    }
-
-    private nonisolated static func jpeg(_ image: CGImage) -> Data? {
-        let data = NSMutableData()
-        guard let destination = CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil)
-        else { return nil }
-        CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.8] as CFDictionary)
-        return CGImageDestinationFinalize(destination) ? data as Data : nil
     }
 }

@@ -10,7 +10,6 @@ struct InboxView: View {
 
     @State private var pickerSelection: [PhotosPickerItem] = []
     @State private var isImporting = false
-    @State private var failedImportCount = 0
     @State private var pendingDeletion: Capture?
     @State private var filing: Capture?
     @State private var reviewing: Capture?
@@ -42,7 +41,7 @@ struct InboxView: View {
                 }
             }
         }
-        .sheet(item: $reviewing, onDismiss: { reviewing = nil }) { capture in
+        .sheet(item: $reviewing) { capture in
             ImportReview(capture: capture)
         }
         .sheet(item: $filing) { capture in
@@ -66,15 +65,7 @@ struct InboxView: View {
         } message: { _ in
             Text("Its clips and notes will be deleted too.")
         }
-        .alert(
-            "Couldn't Complete",
-            isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } }),
-            presenting: errorMessage
-        ) { _ in
-            Button("OK", role: .cancel) {}
-        } message: { message in
-            Text(message)
-        }
+        .errorAlert("Couldn't Complete", message: $errorMessage)
     }
 
     private var emptyState: some View {

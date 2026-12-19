@@ -25,7 +25,7 @@ public final class ClipService {
 
     @discardableResult
     public func createClip(from capture: Capture, rect: NormalizedRect) async throws -> Clip {
-        guard rect.width >= 0.02, rect.height >= 0.02 else { throw ServiceError.regionTooSmall }
+        guard rect.meetsMinimumSize else { throw ServiceError.regionTooSmall }
         guard capture.modelContext === context, !capture.isDeleted else { throw ServiceError.unavailableCapture }
 
         let captureID = capture.id
@@ -35,14 +35,12 @@ public final class ClipService {
             try Self.cropImage(filename: filename, rect: rect, using: imageStore)
         }.value
 
-        var captureFetch = FetchDescriptor<Capture>(predicate: #Predicate { $0.id == captureID })
-        captureFetch.fetchLimit = 1
-        guard let source = try context.fetch(captureFetch).first, source.imageFilename == filename else {
+        guard let source = try context.capture(withID: captureID), source.imageFilename == filename else {
             throw ServiceError.unavailableCapture
         }
         let clip = Clip(capture: source, rect: rect)
         context.insert(clip)
-        try save()
+        try context.saveOrRollback()
 
         let id = clip.id
         let text = try? await ocrService.recognizeText(in: selection)
@@ -51,7 +49,7 @@ public final class ClipService {
         guard let storedClip = try context.fetch(clipFetch).first else { throw ServiceError.unavailableClip }
         if let text {
             storedClip.ocrText = text
-            try save()
+            try context.saveOrRollback()
         }
         return storedClip
     }
@@ -61,7 +59,7 @@ public final class ClipService {
         try requireClip(clip)
         let trimmed = title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         clip.title = trimmed.isEmpty ? nil : trimmed
-        try save()
+        try context.saveOrRollback()
     }
 
     /// Deletes the clip with its notes and memberships. The source capture is untouched.
@@ -69,13 +67,9 @@ public final class ClipService {
         try requireClip(clip)
         let key = clip.id.uuidString
         context.delete(clip)
-        try save()
-        // Cached thumbnails are keyed "<id>/<size>"; drop the common sizes.
-        for size in [120, 320, 1200] { thumbnails.removeObject(forKey: "\(key)/\(size)" as NSString) }
-    }
-
-    public func cropImage(capture: Capture, rect: NormalizedRect) throws -> CGImage {
-        try Self.cropImage(filename: capture.imageFilename, rect: rect, using: imageStore)
+        try context.saveOrRollback()
+        // Cached thumbnails are keyed "<id>/<size>"; drop the sizes the app uses.
+        for size in [120, 320] { thumbnails.removeObject(forKey: "\(key)/\(size)" as NSString) }
     }
 
     public func thumbnail(for clip: Clip, maxPixelSize: Int = 320) throws -> CGImage {
@@ -85,18 +79,9 @@ public final class ClipService {
         let key = "\(clip.id.uuidString)/\(maxPixelSize)" as NSString
         if let cached = thumbnails.object(forKey: key) { return cached }
 
-        let cropped = try cropImage(capture: capture, rect: clip.rect)
-        let scale = min(1, Double(maxPixelSize) / Double(max(cropped.width, cropped.height)))
-        let width = max(1, Int((Double(cropped.width) * scale).rounded()))
-        let height = max(1, Int((Double(cropped.height) * scale).rounded()))
-        // Render into an independent buffer so the cache never retains a full source bitmap.
-        guard let canvas = CGContext(
-            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
-            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        ) else { throw ServiceError.cropFailed }
-        canvas.interpolationQuality = .high
-        canvas.draw(cropped, in: CGRect(x: 0, y: 0, width: width, height: height))
-        guard let thumbnail = canvas.makeImage() else { throw ServiceError.cropFailed }
+        let cropped = try Self.cropImage(filename: capture.imageFilename, rect: clip.rect, using: imageStore)
+        // Rendered into an independent buffer so the cache never retains a full source bitmap.
+        guard let thumbnail = cropped.downscaled(maxPixelSize: maxPixelSize) else { throw ServiceError.cropFailed }
 
         thumbnails.setObject(thumbnail, forKey: key, cost: thumbnail.bytesPerRow * thumbnail.height)
         return thumbnail
@@ -112,14 +97,5 @@ public final class ClipService {
 
     private func requireClip(_ clip: Clip) throws {
         guard clip.modelContext === context, !clip.isDeleted else { throw ServiceError.unavailableClip }
-    }
-
-    private func save() throws {
-        do {
-            try context.save()
-        } catch {
-            context.rollback()
-            throw error
-        }
     }
 }

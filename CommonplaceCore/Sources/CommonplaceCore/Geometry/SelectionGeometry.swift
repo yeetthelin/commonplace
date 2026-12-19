@@ -26,9 +26,12 @@ public enum SelectionGeometry {
         }
     }
 
-    /// The smallest selection ClipService accepts (2% of each image dimension).
-    public static func minimumSize(in imageFrame: CGRect) -> CGSize {
-        CGSize(width: imageFrame.width * 0.02, height: imageFrame.height * 0.02)
+    /// The smallest selection ClipService accepts (`NormalizedRect.minimumSide`).
+    static func minimumSize(in imageFrame: CGRect) -> CGSize {
+        CGSize(
+            width: imageFrame.width * NormalizedRect.minimumSide,
+            height: imageFrame.height * NormalizedRect.minimumSide
+        )
     }
 
     /// A rectangle drawn from `start` to `end`, in any direction, clamped to the image.

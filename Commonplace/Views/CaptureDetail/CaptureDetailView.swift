@@ -150,15 +150,7 @@ struct CaptureDetailView: View {
             }
         }
         .onDisappear(perform: saveTitle)
-        .alert(
-            "Couldn't Save Changes",
-            isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } }),
-            presenting: errorMessage
-        ) { _ in
-            Button("OK", role: .cancel) {}
-        } message: { message in
-            Text(message)
-        }
+        .errorAlert("Couldn't Save Changes", message: $errorMessage)
     }
 
     @ViewBuilder

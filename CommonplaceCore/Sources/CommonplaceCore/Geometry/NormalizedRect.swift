@@ -5,6 +5,13 @@ public struct NormalizedRect: Equatable, Sendable {
     public let width: Double
     public let height: Double
 
+    /// The smallest clip allowed, as a fraction of each image dimension.
+    static let minimumSide = 0.02
+
+    public var meetsMinimumSize: Bool {
+        width >= Self.minimumSide && height >= Self.minimumSide
+    }
+
     /// Intersects the input rectangle with the unit square.
     public init(x: Double, y: Double, width: Double, height: Double) {
         guard x.isFinite, y.isFinite, width.isFinite, height.isFinite else {

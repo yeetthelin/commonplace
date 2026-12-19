@@ -9,7 +9,7 @@ Decisions made with the user:
 - **Links = built-in ones only:** clip → its region on the source photo, and note → the photo, clip or collection it annotates. "Add a connection" on the desktop means attaching a note to a card, or leaving it unattached as a standalone note. There's no new Link model.
 - **Clips shown:** all clips of every photo in the collection, whether or not the clip is filed there.
 
-This reverses part of the design.md §10 non-goal ("freeform canvas or desktop companion", "export"), so update design.md (new §14 "Collection Map", narrowed non-goal line: no sync, no round-trip, no free links) and log it in DECISIONS.md.
+This reverses part of the design.md §10 non-goal ("freeform canvas or desktop companion", "export"), so update design.md (new §14 "Collection Map", narrowed non-goal line: no sync, no round-trip, no free links).
 
 ## File format (core, testable on macOS)
 New folder `CommonplaceCore/Sources/CommonplaceCore/Map/`.
@@ -51,7 +51,7 @@ New folder `CommonplaceCore/Sources/CommonplaceCore/Map/`.
 - **Collection detail** (`CollectionContents` in `Commonplace/Views/Collections/CollectionsView.swift`, already 258 lines, so put the new code in a new `CollectionMapExport.swift`). Add an **Export map** toolbar item that builds the file behind a progress view, then shows the share sheet (AirDrop, Files, Mail).
 - No changes to `project.yml`, document types or URL handling.
 
-## Suggested build order (one prompt each, per PROMPTING_PLAN)
+## Suggested build order (one prompt each)
 1. **11a, core + button:** `MapDocument`, `MapHTML`, `MapExporter`, a minimal template (static cards and lines), the Export button, and tests.
 2. **11b, the map:** the full interactions in `MapTemplate.html`, auto layout, Save and autosave. Check it in the browser pane against a file exported by a test.
 
@@ -69,4 +69,4 @@ New folder `CommonplaceCore/Sources/CommonplaceCore/Map/`.
   - reloading keeps the autosaved work
 - **Simulator:** seed a collection, Export map, and confirm the share sheet shows a `.commonplace.html` file.
 - **On the iPhone (🧑):** export → AirDrop to a Mac → open it in Safari and Chrome.
-- **Docs:** update design.md (§14 plus §10) and DECISIONS.md (file format, one-way, all clips of member photos).
+- **Docs:** update design.md (§14 plus §10: file format, one-way, all clips of member photos).

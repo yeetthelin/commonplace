@@ -1,6 +1,6 @@
 # Commonplace — design.md
 
-Instructions for Claude Code. Read this whole file before writing code. When something here conflicts with your instincts, this file wins. When something is missing, pick the simplest option, note it in `DECISIONS.md`, and continue.
+Instructions for Claude Code. Read this whole file before writing code. When something here conflicts with your instincts, this file wins. When something is missing, pick the simplest option and continue.
 
 ## 1. What we're building
 
@@ -44,9 +44,7 @@ Commonplace/
 ├── CommonplaceShare/                 # Share Extension target
 │   ├── ShareViewController.swift     # UIKit host -> UIHostingController
 │   └── ShareView.swift               # SwiftUI UI
-├── design.md
-├── PROMPTING_PLAN.md
-└── DECISIONS.md                      # you maintain this: one line per judgment call
+└── design.md
 ```
 
 Rules:
