@@ -3,6 +3,14 @@ import SwiftData
 import SwiftUI
 
 struct SearchView: View {
+    var body: some View {
+        RoutedStack { SearchScreen() }
+    }
+}
+
+/// The same search experience for the whole library or a single collection.
+struct SearchScreen: View {
+    var collection: CommonplaceCore.Collection? = nil
     @Environment(AppServices.self) private var services
     @Environment(\.modelContext) private var context
     @State private var query = ""
@@ -20,20 +28,20 @@ struct SearchView: View {
 
     var body: some View {
         let request = Request(query: query.trimmingCharacters(in: .whitespacesAndNewlines), revision: revision)
-        RoutedStack {
-            searchContents(for: request.query)
-                .navigationTitle("Search")
-                .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search your library")
-                .sheet(item: $editingNote) { note in
-                    NoteEditorSheet(title: "Edit note", text: note.body) { body in
-                        do { try services.notes.updateNote(note, body: body) }
-                        catch { noteSaveFailed = true }
-                    }
+        searchContents(for: request.query)
+            .navigationTitle(collection.map { "Search \($0.name)" } ?? "Search")
+            .navigationBarTitleDisplayMode(collection == nil ? .automatic : .inline)
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always),
+                        prompt: collection.map { "Search \($0.name)" } ?? "Search your library")
+            .sheet(item: $editingNote) { note in
+                NoteEditorSheet(title: "Edit note", text: note.body) { body in
+                    do { try services.notes.updateNote(note, body: body) }
+                    catch { noteSaveFailed = true }
                 }
-                .alert("The note couldn’t be saved.", isPresented: $noteSaveFailed) {
-                    Button("OK", role: .cancel) {}
-                }
-        }
+            }
+            .alert("The note couldn’t be saved.", isPresented: $noteSaveFailed) {
+                Button("OK", role: .cancel) {}
+            }
         .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave, object: context)) { _ in
             if !request.query.isEmpty { revision += 1 }
         }
@@ -43,7 +51,10 @@ struct SearchView: View {
     @ViewBuilder
     private func searchContents(for query: String) -> some View {
         if query.isEmpty {
-            if collections.isEmpty {
+            if let collection {
+                ContentUnavailableView("Search \(collection.name)", systemImage: "magnifyingglass",
+                                       description: Text("Find text in screenshots, clips, and notes in this collection."))
+            } else if collections.isEmpty {
                 ContentUnavailableView(
                     "Search Your Library",
                     systemImage: "magnifyingglass",
@@ -67,7 +78,7 @@ struct SearchView: View {
         } else if case let .success(results) = outcome {
             if results.isEmpty {
                 ContentUnavailableView("No matches", systemImage: "magnifyingglass",
-                                       description: Text("Try another word from the screenshot."))
+                                       description: Text(collection == nil ? "Try another word from the screenshot." : "Try another word in this collection."))
             } else {
                 resultList(results, query: query)
             }
@@ -91,7 +102,7 @@ struct SearchView: View {
         guard !Task.isCancelled else { return }
 
         let service = SearchService(context: context)
-        outcome = Result { try service.search(query) }
+        outcome = Result { try service.search(query, in: collection) }
         searchedQuery = query
     }
 

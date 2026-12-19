@@ -102,10 +102,16 @@ struct CollectionsView: View {
     }
 
     private func collectionCover(_ collection: CommonplaceCore.Collection) -> some View {
-        let items = Array(OrderingService.orderedItems(in: collection).filter { $0.kind != .note }.prefix(3))
+        let items = OrderingService.orderedItems(in: collection)
+        let sourceIDs = Set(items.compactMap { $0.clip?.capture?.id })
+        let standaloneCaptures = items.filter { item in
+            item.capture.map { !sourceIDs.contains($0.id) } ?? false
+        }
+        // The last card is painted on top, so keep the first clip in the foreground.
+        let coverItems = Array((items.filter { $0.clip != nil } + standaloneCaptures).prefix(3).reversed())
         return VStack(alignment: .leading, spacing: 6) {
             ZStack {
-                if items.isEmpty {
+                if coverItems.isEmpty {
                     RoundedRectangle(cornerRadius: 16)
                         .strokeBorder(.black.opacity(0.12), style: StrokeStyle(dash: [4]))
                         .frame(width: 100, height: 108)
@@ -113,8 +119,8 @@ struct CollectionsView: View {
                             Image(systemName: "square.stack").font(.title2).foregroundStyle(.secondary)
                         }
                 }
-                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                    let position = index == items.count - 1 ? 0.0 : (index == 0 ? -1.0 : 1.0)
+                ForEach(Array(coverItems.enumerated()), id: \.element.id) { index, item in
+                    let position = index == coverItems.count - 1 ? 0.0 : (index == 0 ? -1.0 : 1.0)
                     Group {
                         if let capture = item.capture {
                             ThumbnailImage(filename: capture.thumbFilename)
@@ -153,6 +159,7 @@ struct CollectionContents: View {
     @State private var draft = ""
     @State private var failed = false
     @State private var editMode: EditMode = .inactive
+    @State private var showsOriginals = false
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -167,6 +174,9 @@ struct CollectionContents: View {
         .environment(\.editMode, $editMode)
         .navigationTitle(collection.name)
         .toolbar {
+            NavigationLink(value: Route.collectionSearch(collection)) {
+                Label("Search collection", systemImage: "magnifyingglass")
+            }
             Button(editMode.isEditing ? "Done" : "Edit") {
                 editMode = editMode.isEditing ? .inactive : .active
             }
@@ -202,44 +212,66 @@ struct CollectionContents: View {
     }
 
     private func board(_ items: [CollectionItem]) -> some View {
-        ScrollView {
+        let sourceIDs = Set(items.compactMap { $0.clip?.capture?.id })
+        let originals = items.filter { item in
+            item.capture.map { sourceIDs.contains($0.id) } ?? false
+        }
+        let originalIDs = Set(originals.map(\.id))
+        let primaryItems = items.filter { !originalIDs.contains($0.id) }
+
+        return ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 ForEach(collection.notes) { note in noteTile(note) }
                 if items.isEmpty && collection.notes.isEmpty {
                     ContentUnavailableView("Empty for now", systemImage: "square.stack",
                                            description: Text("Add a screenshot, clip, or note."))
                 }
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: typeSize.isAccessibilitySize ? 260 : 150), spacing: 12)], alignment: .leading, spacing: 16) {
-                    ForEach(items) { item in
-                        Group {
-                            if let capture = item.capture {
-                                NavigationLink(value: Route.capture(capture)) {
-                                    mediaTile(title: capture.title ?? "Screenshot", source: nil) {
-                                        ThumbnailImage(filename: capture.thumbFilename)
-                                    }
-                                }
-                            } else if let clip = item.clip {
-                                NavigationLink(value: Route.clip(clip)) {
-                                    mediaTile(title: clip.title ?? "Clip", source: clip.capture?.title ?? "Screenshot") {
-                                        ClipThumbnail(clip: clip)
-                                    }
-                                }
-                            } else if let note = item.note {
-                                noteTile(note)
-                            }
-                        }
-                        .buttonStyle(.plain)
-                        .contextMenu {
-                            Button("Edit reason") { draft = item.reason ?? ""; reasonItem = item }
-                        }
+                itemGrid(primaryItems)
+                if !originals.isEmpty {
+                    DisclosureGroup(isExpanded: $showsOriginals) {
+                        itemGrid(originals)
+                            .padding(.top, 12)
+                    } label: {
+                        Label("Original screenshots (\(originals.count))", systemImage: "photo.on.rectangle")
+                            .font(.subheadline.weight(.medium))
                     }
+                    .padding(.top, 8)
                 }
             }
             .padding(16)
         }
     }
 
-    private func mediaTile(title: String, source: String?, @ViewBuilder image: () -> some View) -> some View {
+    private func itemGrid(_ items: [CollectionItem]) -> some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: typeSize.isAccessibilitySize ? 260 : 150), spacing: 12)], alignment: .leading, spacing: 16) {
+            ForEach(items) { item in
+                Group {
+                    if let capture = item.capture {
+                        NavigationLink(value: Route.capture(capture)) {
+                            mediaTile(title: capture.title ?? "Screenshot", source: nil, context: item.reason) {
+                                ThumbnailImage(filename: capture.thumbFilename)
+                            }
+                        }
+                    } else if let clip = item.clip {
+                        NavigationLink(value: Route.clip(clip)) {
+                            mediaTile(title: clip.title ?? "Clip", source: clip.capture?.title ?? "Screenshot",
+                                      context: item.reason ?? clip.notes.sorted { $0.createdAt < $1.createdAt }.first?.body) {
+                                ClipThumbnail(clip: clip)
+                            }
+                        }
+                    } else if let note = item.note {
+                        noteTile(note)
+                    }
+                }
+                .buttonStyle(.plain)
+                .contextMenu {
+                    Button("Edit reason") { draft = item.reason ?? ""; reasonItem = item }
+                }
+            }
+        }
+    }
+
+    private func mediaTile(title: String, source: String?, context: String?, @ViewBuilder image: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             Color.clear.aspectRatio(4 / 5, contentMode: .fit)
                 .overlay { image() }
@@ -248,6 +280,9 @@ struct CollectionContents: View {
                 .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(.black.opacity(0.08)) }
                 .accessibilityHidden(true)
             Text(title).font(.subheadline.weight(.medium)).lineLimit(2)
+            if let context, !context.isEmpty {
+                Text(context).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+            }
             if let source {
                 Label("From \(source)", systemImage: "crop").font(.caption).foregroundStyle(.secondary).lineLimit(2)
             }

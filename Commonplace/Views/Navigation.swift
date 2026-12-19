@@ -32,6 +32,14 @@ enum Route: Hashable {
     case capture(Capture)
     case clip(Clip)
     case collection(CommonplaceCore.Collection)
+    case collectionSearch(CommonplaceCore.Collection)
+
+    var collectionContext: CommonplaceCore.Collection? {
+        switch self {
+        case .collection(let collection), .collectionSearch(let collection): collection
+        default: nil
+        }
+    }
 }
 
 /// One tab's navigation path, shared with its screens through the environment.
@@ -83,6 +91,7 @@ struct RoutedStack<Root: View>: View {
                     case .capture(let capture): CaptureDetailView(capture: capture).libraryBackground()
                     case .clip(let clip): ClipDetailView(clip: clip).libraryBackground()
                     case .collection(let collection): CollectionContents(collection: collection).libraryBackground()
+                    case .collectionSearch(let collection): SearchScreen(collection: collection).libraryBackground()
                     }
                 }
         }
